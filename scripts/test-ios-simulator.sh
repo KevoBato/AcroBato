@@ -15,16 +15,18 @@ xcrun simctl uninstall "$DEV" "$ID" 2>/dev/null
 xcrun simctl install "$DEV" "$APP" || exit 1
 DOCS="$(xcrun simctl get_app_container "$DEV" "$ID" data)/Documents"
 [ -n "$SEED" ] && mkdir -p "$DOCS" && cp -R "$SEED/." "$DOCS/"
+# The list is read to its end first: "| grep -q" stops early, which breaks the pipe and looks like "not running"
+running() { local list; list="$(xcrun simctl spawn "$DEV" launchctl list)"; [[ "$list" == *"$ID"* ]]; }
 xcrun simctl launch "$DEV" "$ID" || exit 1
 ok=1
 for _ in $(seq 60); do
   grep -q READY "$DOCS/acrobato.log" 2>/dev/null && { ok=0; break; }
-  xcrun simctl spawn "$DEV" launchctl list | grep -q "$ID" || { echo "the app closed itself"; break; }
+  running || { echo "the app closed itself"; break; }
   sleep 1
 done
 sleep 5
 xcrun simctl io "$DEV" screenshot "$OUT/$NAME.png"
-xcrun simctl spawn "$DEV" launchctl list | grep -q "$ID" || { echo "$NAME: not running any more"; ok=1; }
+running || { echo "$NAME: not running any more"; ok=1; }
 { cat "$DOCS/acrobato.log"; echo "---- es_log"; tail -n 60 "$DOCS/system/configs/emulationstation/es_log.txt"
   echo "---- files"; find "$DOCS" -maxdepth 2 | head -40
   if [ $ok != 0 ]; then
