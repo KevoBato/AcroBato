@@ -123,13 +123,11 @@ if '-DHAVE_CDROM ' in s:
     # libchdr_cdrom.c stays: it reads CHD disc images, not drives
     s, n = re.subn(r'(?m)^[^\n]*/src/(cdrom/cdrom|vfs/vfs_implementation_cdrom)\.c\s*?\n', '', s)
     assert n == 2, 'cdrom lines changed upstream'
+    # its own old zlib clashes with the one curl uses
+    s, n = re.subn(r'(?m)^[^\n]*/src/libz/[a-z0-9-]+\.c\s*?\n', '', s)
+    assert n == 14, 'zlib lines changed upstream'
     p.write_text(s)
     print('edited external/libcheevos/CMakeLists.txt')
-# its old zlib files forget these; today's compilers stop on that
-edit('external/libcheevos/CMakeLists.txt', 'add_definitions("-DRC_DISABLE_LUA")\n',
-     'if(ACROBATO_IOS)\n\tset(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -include stdio.h -include stdlib.h -include string.h -include unistd.h")\nendif()\n'
-     'add_definitions("-DRC_DISABLE_LUA")\n')
-
 M = 'es-app/src/main.cpp'
 edit(M, '#include "AudioManager.h"\n', '#include "AudioManager.h"\n#if ACROBATO_IOS\n' + INC + '#endif\n')
 swap(M, """\tsignal(SIGFPE, signalHandler);
