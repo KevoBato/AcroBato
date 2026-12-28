@@ -35,4 +35,8 @@ xcrun simctl spawn "$DEV" launchctl list | grep -q "$ID" || { echo "$NAME: not r
 } > "$OUT/$NAME.log" 2>&1
 xcrun simctl terminate "$DEV" "$ID" 2>/dev/null
 cat "$OUT/$NAME.log"
+# a small copy in the log, for reading results without downloading them
+if sips -Z 900 -s format jpeg -s formatOptions 45 "$OUT/$NAME.png" --out "$OUT/$NAME.jpg" >/dev/null 2>&1; then
+  echo "PICTURE-BEGIN $NAME"; base64 -b 200 -i "$OUT/$NAME.jpg"; echo "PICTURE-END"; rm "$OUT/$NAME.jpg"
+fi
 exit $ok
