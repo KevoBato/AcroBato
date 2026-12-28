@@ -21,7 +21,7 @@ Same idea as on Linux: AcroBato is the front end, and emulators come from each p
 **Installing.** The Content Downloader reads `packaging/store/emulators-ios.json`, finds the newest `.ipa` in the
 project's GitHub releases, and opens `sidestore://install?url=<ipa>` (or AltStore / LiveContainer, same form).
 That app downloads, signs and installs it. iOS doesn't let AcroBato install apps itself.
-Projects without a current `.ipa` on GitHub (RetroArch) open their App Store page.
+RetroArch has no `.ipa` on GitHub; its official one is on libretro's buildbot.
 
 **Playing.** Picking a game opens the emulator with a link, e.g. `retroarch://topshelf?path=...&core_path=...` or
 `ppsspp://?path=...`. A table made from `es_systems.cfg` picks the emulator and core, replacing the Python launcher.
@@ -32,6 +32,31 @@ can only install it, not start a game in it.
 left. App Store apps don't count, and LiveContainer runs many apps in one slot (its apps are started through
 `livecontainer://livecontainer-launch?bundle-name=...&open-url=...`). Each app has its own private folder, so games
 sit in the emulator's folder. iOS doesn't return to AcroBato by itself after a game.
+
+## LiveContainer (the expected setup)
+
+Most users will run AcroBato and the emulators inside LiveContainer, installed with SideStore. Read from
+LiveContainer's source (27 Dec 2026); not tried on a phone yet.
+
+- **Files: simpler.** Apps inside are not sandboxed from each other, so all emulators can read one
+  `roms/` and `bios/` folder owned by AcroBato, and AcroBato can see which emulators are installed
+  (`$LC_HOME_PATH/Documents/Applications`, or the app group for shared apps). Full paths can change after an
+  update, so work them out at each start.
+- **Launching: a different link.** iOS doesn't know the apps inside, so `retroarch://...` never reaches them. Use
+  `livecontainer://livecontainer-launch?bundle-name=<app>&open-url=<base64 of the emulator's link>`.
+  LiveContainer closes AcroBato and restarts as the emulator. It asks first, unless its
+  "switch app without asking" setting is on. AcroBato must save its place in the menus before launching.
+- **Returning.** Reopening LiveContainer and picking AcroBato, or a Home Screen shortcut to AcroBato.
+- **Installing: the hard part.** `livecontainer://install?url=...` only works on LiveContainer's own screen. While
+  AcroBato runs inside, LiveContainer answers "restart LiveContainer to install apps". Options, best first:
+  1. A small change to LiveContainer: remember the link, restart, install. Needs their agreement.
+  2. AcroBato running in LiveContainer's multitask mode, where its own screen stays alive to take the link.
+     Costs memory; untested.
+  3. AcroBato copies the link and switches to LiveContainer (`bundle-name=ui`); the user pastes it.
+     Works without anyone's help, so build this first.
+- **JIT** is switched on per app in LiveContainer, not by AcroBato.
+
+AcroBato detects LiveContainer by `LC_HOME_PATH` and uses the plain links otherwise.
 
 Building RetroArch into AcroBato stays possible later.
 
@@ -49,9 +74,9 @@ all 200 source files in the build compile. Order: the Batocera patches in `build
    theme and paths, and produce an unsigned `.ipa` on a GitHub Actions macOS runner (no Mac needed).
    Video previews (libVLC) off at first. *Test: menus appear and a controller works.*
 2. **Content Downloader.** A C++ version of the store backend (the Linux one is Python, started as a separate
-   program). *Test: install PPSSPP from AcroBato through SideStore.*
+   program). *Test: install PPSSPP from AcroBato into LiveContainer.*
 3. **Launching** through links, RetroArch and PPSSPP first. *Test: start a game from AcroBato in each.*
-4. **Touch menus**, game list import, LiveContainer launching, more emulators.
+4. **Touch menus**, game list import, more emulators.
 
 ## Installing on the test phone
 

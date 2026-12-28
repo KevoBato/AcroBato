@@ -1,6 +1,12 @@
 {
-  "_comment": "iPhone/iPad entries for the Content Downloader (not used by the Linux build). Same 'source' format as emulators.json, plus type 'appstore' (id of the App Store page). Only the projects' own releases. AcroBato looks up the .ipa and hands its URL to an installer; see docs/ios.md. 'launch' and 'library' are links read from each app's source code; left out where none was confirmed.",
+  "_comment": "iPhone/iPad entries for the Content Downloader (not used by the Linux build). Same 'source' format as emulators.json, plus type 'url' (a fixed link to the project's own .ipa; 'appstore' is its App Store id, which can't be used inside LiveContainer). Only the projects' own releases. AcroBato looks up the .ipa and hands its URL to an installer; see docs/ios.md. 'launch' and 'library' are links read from each app's source code; left out where none was confirmed.",
   "installers": [
+    {
+      "id": "livecontainer",
+      "name": "LiveContainer",
+      "scheme": "livecontainer",
+      "install": "livecontainer://install?url={url}"
+    },
     {
       "id": "sidestore",
       "name": "SideStore",
@@ -12,12 +18,6 @@
       "name": "AltStore Classic",
       "scheme": "altstore",
       "install": "altstore://install?url={url}"
-    },
-    {
-      "id": "livecontainer",
-      "name": "LiveContainer",
-      "scheme": "livecontainer",
-      "install": "livecontainer://install?url={url}"
     }
   ],
   "emulators": [
@@ -27,8 +27,9 @@
       "group": "EMULATORS",
       "description": "Most retro systems, with its own cores",
       "source": {
-        "type": "appstore",
-        "app": "6499539433"
+        "type": "url",
+        "url": "https://buildbot.libretro.com/nightly/apple/ios-arm64/RetroArch.ipa",
+        "appstore": "6499539433"
       },
       "scheme": "retroarch",
       "launch": "retroarch://topshelf?path={path}&core_path={core}",
