@@ -4,7 +4,8 @@
 include(FetchContent)
 enable_language(OBJCXX)
 add_compile_options($<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
-add_compile_definitions(ACROBATO_IOS=1 GLES_SILENCE_DEPRECATION)
+# FREEIMAGE_LIB: ES must start a static FreeImage itself, else it can't read any picture
+add_compile_definitions(ACROBATO_IOS=1 GLES_SILENCE_DEPRECATION FREEIMAGE_LIB)
 set(BUILD_SHARED_LIBS OFF)
 set(ACROBATO_INC "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/include")
 
@@ -60,7 +61,7 @@ list(TRANSFORM incs REPLACE "^-I" "${FI}/")
 add_library(freeimage_ios STATIC ${srcs})
 target_include_directories(freeimage_ios PRIVATE ${incs})
 target_link_libraries(freeimage_ios PUBLIC ZLIB::ZLIB)
-target_compile_definitions(freeimage_ios PRIVATE PNG_ARM_NEON_OPT=0 HAVE_UNISTD_H=1 FREEIMAGE_LIB OPJ_STATIC NO_LCMS
+target_compile_definitions(freeimage_ios PRIVATE PNG_ARM_NEON_OPT=0 HAVE_UNISTD_H=1 OPJ_STATIC NO_LCMS
     DISABLE_PERF_MEASUREMENT __ANSI__)
 target_compile_options(freeimage_ios PRIVATE -w "$<$<COMPILE_LANGUAGE:C>:SHELL:-include ${CMAKE_CURRENT_LIST_DIR}/freeimage-fix.h>")
 set_target_properties(freeimage_ios PROPERTIES C_STANDARD 99 CXX_STANDARD 14 CXX_STANDARD_REQUIRED ON)

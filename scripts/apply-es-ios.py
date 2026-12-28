@@ -9,6 +9,7 @@ Applied after 0001-relocatable-paths, apply-es-branding.py and apply-es-fixes.py
   popen()/fork() do compile but always fail there; ES already handles that.
 - stat64 -> stat (already 64-bit on Apple), WEXITSTATUS on a temporary, two missing `typename`s,
   and Batocera's SDL_JoystickDevicePathById (Linux-only SDL patch).
+- Missing virtual destructors, and new[] freed with delete.
 - Everything in the second half is inside #if ACROBATO_IOS (set by the iOS build only) and calls
   packaging/ios/AcroBatoIOS.mm: folders and log, SDL's framebuffer, sharp picture, notch, touch
   positions, no drawing in the background, controller mapping, HTTPS checks, quitting, and
@@ -71,6 +72,13 @@ edit('es-core/src/VolumeControl.cpp', '\t#error TODO: Not implemented for MacOS 
 
 edit('es-core/src/utils/FileSystemUtil.cpp', '#include <mutex>\n#endif // _WIN32\n',
      '#include <mutex>\n#if defined(__APPLE__)\n#define stat64 stat\n#endif\n#endif // _WIN32\n')
+
+# deleted through a base class without a virtual destructor: Apple's compiler makes that a crash
+edit('es-core/src/anim/ThemeAnimation.h', '\tstd::string propertyName;\n\tint duration;\n',
+     '\tvirtual ~ThemeAnimation() { }\n\n\tstd::string propertyName;\n\tint duration;\n')
+edit('es-core/src/BindingManager.h', 'class IBindable\n{\npublic:\n', 'class IBindable\n{\npublic:\n\tvirtual ~IBindable() { }\n')
+edit('es-app/src/FileFilterIndex.h', '\t~FileFilterIndex();', '\tvirtual ~FileFilterIndex();')
+edit('es-core/src/utils/ZipFile.cpp', '\t\t\tdelete utf8buf;', '\t\t\tdelete[] utf8buf;')
 
 # the stand-ins go right after each file's first include
 for f in ('es-core/src/utils/Platform.cpp', 'es-app/src/ApiSystem.cpp', 'es-app/src/guis/GuiMenu.cpp',

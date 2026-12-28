@@ -29,7 +29,7 @@ xcrun simctl spawn "$DEV" launchctl list | grep -q "$ID" || { echo "$NAME: not r
   echo "---- files"; find "$DOCS" -maxdepth 2 | head -40
   if [ $ok != 0 ]; then
     echo "---- crash report"
-    for _ in $(seq 10); do R="$(ls -t ~/Library/Logs/DiagnosticReports/"$(basename "$APP" .app)"*.ips 2>/dev/null | head -1)"; [ -n "$R" ] && break; sleep 2; done
+    for _ in $(seq 30); do R="$(ls -t ~/Library/Logs/DiagnosticReports/"$(basename "$APP" .app)"*.ips 2>/dev/null | head -1)"; [ -n "$R" ] && break; sleep 2; done
     [ -n "${R:-}" ] && python3 "$(dirname "$0")/read-ios-crash.py" "$R"
   fi
 } > "$OUT/$NAME.log" 2>&1
