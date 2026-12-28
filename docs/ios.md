@@ -8,25 +8,32 @@ linked or run on a phone. Test device: iPhone 11 (A13, 4 GB RAM), iOS 26.
 | Part | On iOS |
 |---|---|
 | EmulationStation (menus, theme, library) | Yes. SDL2 and OpenGL ES 3 both exist on iOS. |
-| RetroArch | Yes. Upstream has an iOS app and an iOS CI build. |
+| RetroArch | Yes, as its own iOS app. |
 | The 30 main cores | All have an iOS arm64 build job upstream. |
 | Batocera's Python launcher, evmapy, hotkeygen, `compat/bin` | No. iOS apps can't start other programs. |
-| Standalone emulators, Content Downloader installs | No. Code must be signed inside the app. Cores ship with it. |
-| Windows arcade, Switch, PS3, PS4, PS5 | No. |
+| Content Downloader | Yes, with iOS emulators, installed through SideStore or AltStore. |
+| Linux and Windows emulator builds, Windows arcade | No. Only emulators with an iOS version. |
 
-## Design: one app, one process
+## Design: menus + Content Downloader + separate emulator apps
 
-On Linux, ES runs `batocera-launch`, which runs `retroarch`. On iOS both live in one app:
+Same idea as on Linux: AcroBato is the front end, and emulators come from each project's own releases.
 
-1. RetroArch's iOS app is the host. ES draws in its own view on top.
-2. Picking a game calls RetroArch's `task_push_load_content_with_new_core_from_companion_ui(core, rom, ...)`,
-   which it already uses for its own `retroarch://topshelf` links.
-3. Closing the game must return to ES. RetroArch's quit path calls `exit()`, so it has to become
-   "close content, stop RetroArch's draw loop, show ES".
-4. A table generated at build time from `es_systems.cfg` replaces the Python launcher's choice of core.
-5. Games, BIOS and saves live in the app's Documents folder, visible in the Files app.
+**Installing.** The Content Downloader reads `packaging/store/emulators-ios.json`, finds the newest `.ipa` in the
+project's GitHub releases, and opens `sidestore://install?url=<ipa>` (or AltStore / LiveContainer, same form).
+That app downloads, signs and installs it. iOS doesn't let AcroBato install apps itself.
+Projects without a current `.ipa` on GitHub (RetroArch) open their App Store page.
 
-Step 3 is the main risk: ES and RetroArch each expect to own the screen, audio and main loop.
+**Playing.** Picking a game opens the emulator with a link, e.g. `retroarch://topshelf?path=...&core_path=...` or
+`ppsspp://?path=...`. A table made from `es_systems.cfg` picks the emulator and core, replacing the Python launcher.
+RetroArch and PPSSPP can also send AcroBato their game lists. DolphiniOS declares no link scheme, so AcroBato
+can only install it, not start a game in it.
+
+**Limits.** A free Apple ID allows 3 sideloaded apps at once, including SideStore and AcroBato, so one emulator is
+left. App Store apps don't count, and LiveContainer runs many apps in one slot (its apps are started through
+`livecontainer://livecontainer-launch?bundle-name=...&open-url=...`). Each app has its own private folder, so games
+sit in the emulator's folder. iOS doesn't return to AcroBato by itself after a game.
+
+Building RetroArch into AcroBato stays possible later.
 
 ## Done
 
@@ -41,10 +48,10 @@ all 200 source files in the build compile. Order: the Batocera patches in `build
 1. **ES on the phone.** Build SDL2, SDL2_mixer, FreeType, FreeImage and curl for iOS, link ES, add the
    theme and paths, and produce an unsigned `.ipa` on a GitHub Actions macOS runner (no Mac needed).
    Video previews (libVLC) off at first. *Test: menus appear and a controller works.*
-2. **One game.** Add RetroArch and one light core (fceumm). *Test: start a game, quit, land back in ES, repeat.*
-3. **The other cores that need no JIT**, touch menus, on-screen game controls, importing games.
-4. **JIT cores.** GameCube/Wii needs JIT; Dreamcast, PSP and N64 want it for speed. iOS only allows it
-   with a helper such as StikDebug attached.
+2. **Content Downloader.** A C++ version of the store backend (the Linux one is Python, started as a separate
+   program). *Test: install PPSSPP from AcroBato through SideStore.*
+3. **Launching** through links, RetroArch and PPSSPP first. *Test: start a game from AcroBato in each.*
+4. **Touch menus**, game list import, LiveContainer launching, more emulators.
 
 ## Installing on the test phone
 
