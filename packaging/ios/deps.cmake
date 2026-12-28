@@ -28,8 +28,8 @@ set(RAPIDJSON_INCLUDE_DIRS "${ACROBATO_INC}")
 set(VLC_INCLUDE_DIR "${CMAKE_CURRENT_LIST_DIR}/vlc-stub")
 set(VLC_LIBRARIES "")
 
-# ---- SDL_mixer: OGG, MP3, FLAC and WAV with its built-in decoders
-foreach(off DEPS_SHARED VENDORED SAMPLES INSTALL CMD MOD MIDI OPUS WAVPACK)
+# ---- SDL_mixer: OGG, MP3 and WAV with its built-in decoders (its FLAC one clashes with libcheevos')
+foreach(off FLAC DEPS_SHARED VENDORED SAMPLES INSTALL CMD MOD MIDI OPUS WAVPACK)
     set(SDL2MIXER_${off} OFF CACHE BOOL "" FORCE)
 endforeach()
 FetchContent_Declare(sdl_mixer

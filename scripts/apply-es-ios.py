@@ -126,6 +126,11 @@ if '-DHAVE_CDROM ' in s:
     # its own old zlib clashes with the one curl uses
     s, n = re.subn(r'(?m)^[^\n]*/src/libz/[a-z0-9-]+\.c\s*?\n', '', s)
     assert n == 14, 'zlib lines changed upstream'
+    # its MD5 has the same function names as OpenSSL's, which curl uses
+    a = 'add_definitions("-DRC_DISABLE_LUA")\n'
+    assert s.count(a) == 1
+    s = s.replace(a, a + 'if(ACROBATO_IOS)\n\tadd_definitions(-DMD5_Init=cheevos_MD5_Init -DMD5_Update=cheevos_MD5_Update '
+                     '-DMD5_Final=cheevos_MD5_Final)\nendif()\n')
     p.write_text(s)
     print('edited external/libcheevos/CMakeLists.txt')
 M = 'es-app/src/main.cpp'
