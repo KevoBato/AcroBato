@@ -8,15 +8,15 @@ on:
             'scripts/*ios*', scripts/apply-es-*.py, scripts/prune-theme.py, .github/workflows/ios.yml]
 permissions:
   contents: read
-concurrency:
-  group: ios-${{ github.ref }}
-  cancel-in-progress: false # Macs are scarce: let a running test finish
+  actions: read
+# No "concurrency" group: a phone build must not wait for the simulator test of an earlier push.
+# GitHub is often short of one kind of Mac (both kinds have Xcode 26). "first" asks for one kind; "watch" sees after
+# 4 minutes what is still waiting, and "second" asks for the other kind. Whichever starts first does the work.
 jobs:
-  build:
+  first:
     strategy:
       fail-fast: false
       matrix:
-        # two kinds of Mac (both have Xcode 26): GitHub is often short of one of them
         include:
           - { target: simulator, os: macos-26 }
           - { target: device, os: macos-15 }
@@ -25,20 +25,37 @@ jobs:
     timeout-minutes: 90
     env:
       ACROBATO_WORK: ${{ github.workspace }}/build/ios
-    steps:
+    steps: &steps
+      - name: Is the other Mac already on it?
+        id: other
+        env: { GH_TOKEN: "${{ github.token }}", NAME: "${{ matrix.target }}", ME: "${{ github.job }}" }
+        run: |
+          case "$ME" in first) other="$NAME (other Mac)" ;; *) other="$NAME" ;; esac
+          jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs")" || exit 0
+          # a tie goes to "second"
+          busy="$(jq -r --arg o "$other" --arg r "$RUNNER_NAME" --arg me "$ME" '
+            (.jobs[] | select(.runner_name == $r) | .started_at) as $mine | .jobs[]
+            | select(.name == $o and (.runner_name // "") != "" and .conclusion != "cancelled")
+            | select(.started_at < $mine or (.started_at == $mine and $me == "first")) | "yes"' <<< "$jobs")"
+          echo "busy=$busy" >> "$GITHUB_OUTPUT"
+          [ -z "$busy" ] || echo "::notice::$NAME is already being built on the other kind of Mac"
       - uses: actions/checkout@v4
+        if: steps.other.outputs.busy != 'yes'
       - name: Use Xcode 26
+        if: steps.other.outputs.busy != 'yes'
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
           xcodebuild -version
       - uses: actions/cache@v4
+        if: steps.other.outputs.busy != 'yes'
         with:
           path: |
             build/ios/vcpkg
             build/ios/theme
-          key: ios-libs-${{ matrix.target }}-${{ hashFiles('packaging/ios/triplets/*', 'scripts/build-ios.sh') }}
-          restore-keys: ios-libs-${{ matrix.target }}-
+          key: ios-libs-${{ matrix.target }}-${{ matrix.os }}-${{ hashFiles('packaging/ios/triplets/*', 'scripts/build-ios.sh') }}
+          restore-keys: ios-libs-${{ matrix.target }}-${{ matrix.os }}-
       - name: Build
+        if: steps.other.outputs.busy != 'yes'
         run: |
           mkdir -p out/ios
           for what in probe acrobato; do
@@ -55,7 +72,7 @@ jobs:
           done
           exit ${failed:-0}
       - name: Run on a simulated iPhone 11
-        if: ${{ !cancelled() && matrix.target == 'simulator' }}
+        if: ${{ !cancelled() && matrix.target == 'simulator' && steps.other.outputs.busy != 'yes' }}
         run: |
           mkdir -p seed/roms/{nes,snes,psp}
           for g in nes/Test_One.nes nes/Test_Two.nes snes/Test.sfc psp/Test.iso; do head -c 40976 /dev/zero > "seed/roms/$g"; done
@@ -71,10 +88,44 @@ jobs:
           run out/ios/AcroBato.app io.github.kevobato.acrobato sim-games seed
           exit ${failed:-0}
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.other.outputs.busy != 'yes' }}
         with:
           name: iphone-${{ matrix.target }}
+          overwrite: true
           path: |
             out/ios/*.ipa
             out/ios/*.png
             out/ios/*.log
+
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      waiting: ${{ steps.look.outputs.waiting }}
+    steps:
+      - id: look
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          for _ in $(seq 12); do
+            sleep 20
+            jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs")" || continue
+            waiting="$(jq -c '
+              {device: "macos-26", simulator: "macos-15"} as $other
+              | [.jobs[] | select($other[.name] and (.runner_name // "") == "") | {target: .name, os: $other[.name]}]' <<< "$jobs")"
+            [ "$waiting" = "[]" ] && break
+          done
+          echo "waiting=${waiting:-[]}" | tee -a "$GITHUB_OUTPUT"
+
+  second:
+    needs: watch
+    if: needs.watch.outputs.waiting != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.watch.outputs.waiting) }}
+    name: ${{ matrix.target }} (other Mac)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      ACROBATO_WORK: ${{ github.workspace }}/build/ios
+    steps: *steps
