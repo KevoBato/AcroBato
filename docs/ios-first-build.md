@@ -1,9 +1,13 @@
 # First iPhone build: risks and fixes
 
 Target: iPhone 11 (A13, 4 GB), iOS 26, inside LiveContainer. Checked 28 Dec 2026.
-"Checked" = compiled, linked or read in source. Nothing has run on a phone yet.
+"Checked" = compiled, linked or read in source.
+
+**Works on a real iPhone 11 (iOS 26), inside LiveContainer, 28 Dec 2026:** AcroBato opens, its menus work by touch, the
+Content Downloader installs RetroArch without pasting a link, and tapping a game starts it in the emulator.
 
 ## Test runs so far (28 Dec 2026)
+- iPhone 11 in LiveContainer: install and game start both work. AcroBato closes each time, because LiveContainer runs one app at a time.
 - Test app on GitHub's simulated iPhone 11 (iOS 26.5): draws, sound, files and notch all fine.
 - AcroBato, first run: opened its window, then closed while loading the theme, and couldn't read pictures. Causes: objects
   deleted through a base class without a virtual destructor (Apple's compiler makes that a crash; the grid and
@@ -109,11 +113,8 @@ Each step only matters once the one before it works. "Plan B" is ready to do, no
 - [LiveContainer issue 1833](https://github.com/LiveContainer/LiveContainer/issues/1833) (open, 28 Dec 2026): asks for a proper way for
   add-ons to install an `.ipa`. It would replace our workaround, so follow it.
 
-## Unknown until tested on the phone
-- RetroArch and PPSSPP inside LiveContainer, and whether `open-url` starts a game in them.
-  Old issues (13, 14: PPSSPP and Provenance black screens) are closed as fixed.
-- Emulators reading games from AcroBato's folder by full path.
+## Not tested on the phone yet
+- PPSSPP and the other emulators (only RetroArch was reported).
+- Controllers, long sessions and memory, coming back after a game, saves.
 - JIT inside LiveContainer on iOS 26. RewindBox says LiveContainer is unsupported for its built-in emulators.
-- Controllers inside LiveContainer.
-- Whether the automatic install works on the phone (it uses LiveContainer's own functions, read in its source).
 - iOS 27 on this phone: LiveContainer has special handling for it, so stay on iOS 26 while testing.
