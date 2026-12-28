@@ -10,6 +10,7 @@
 #include <os/proc.h>
 #include <sys/utsname.h>
 #include "AcroBatoIOS.h"
+#include "Bios.h"
 
 // LiveContainer's own classes: present only when AcroBato runs inside it
 @interface NSObject (AcroBatoLiveContainer)
@@ -212,6 +213,28 @@ namespace
 					return folder;
 			}
 		return nil;
+	}
+
+	// RetroArch looks for BIOS files only in its own folder, which AcroBato can reach inside LiveContainer
+	void giveBiosToRetroArch(NSString* appFolder)
+	{
+		using AcroBatoIOS::step;
+		// <root>/Applications/<app> keeps its files in <root>/Data/Application/<LCDataUUID>
+		NSString* data = [NSDictionary dictionaryWithContentsOfFile:
+			[appFolder stringByAppendingPathComponent:@"LCAppInfo.plist"]][@"LCDataUUID"];
+		NSString* root = appFolder.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
+		NSString* folder = data.length ? [root stringByAppendingFormat:@"/Data/Application/%@", data] : nil;
+		if (!folder || ![NSFileManager.defaultManager fileExistsAtPath:folder])
+		{
+			step("bios: RetroArch has no data folder yet; it gets one when it first opens");
+			return;
+		}
+		std::vector<std::string> errors;
+		auto to = Bios::systemFolder(folder.fileSystemRepresentation);
+		for (auto& name : Bios::copyMissing([documents() stringByAppendingPathComponent:@"bios"].fileSystemRepresentation, to, errors))
+			step("bios: copied " + name);
+		for (auto& error : errors)
+			step("bios: PROBLEM, " + error);
 	}
 
 	bool inUse(NSString* scheme)
@@ -476,6 +499,8 @@ namespace AcroBatoIOS
 							"its icon, open its settings and choose \"Convert to Shared App\".";
 					return false;
 				}
+				if (emulator == "libretro")
+					giveBiosToRetroArch(folder);
 				NSString* scheme = liveContainerScheme();
 				NSString* other = isShared(folder) ? otherLiveContainer(folder) : nil;
 				bool readable = isShared(@(path.c_str())); // by another LiveContainer

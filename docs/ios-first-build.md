@@ -88,7 +88,7 @@ Each step only matters once the one before it works. "Plan B" is ready to do, no
   after RetroArch has scanned the folder.
 - PPSSPP rewrites paths it is given; read in its code, the result inside LiveContainer is the same path, so it should work. As a
   separate app it can't read AcroBato's games, and AcroBato says so.
-- A game that needs a BIOS: RetroArch looks in its own `system` folder. Plan: AcroBato copies or links `bios/` there.
+- A game that needs a BIOS: RetroArch looks in its own `system` folder. AcroBato copies missing files there from its `bios/` before a RetroArch game (log: `bios:`).
 - LiveContainer apps kept in its private folder and in its shared folder have different paths; both are searched.
 
 **5. Coming back, saves and updates**

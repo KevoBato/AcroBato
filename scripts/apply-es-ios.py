@@ -112,7 +112,7 @@ def swap(rel, old, new):
     edit(rel, old, f'#if ACROBATO_IOS\n{new}#else\n{old}#endif\n')
 
 
-for f in ('AcroBatoIOS.h', 'AcroBatoIOS.mm'):
+for f in ('AcroBatoIOS.h', 'AcroBatoIOS.mm', 'Bios.h'):
     shutil.copy(ios / f, root / 'es-core/src/utils' / f)
 INC = '#include "utils/AcroBatoIOS.h"\n'
 

@@ -96,7 +96,9 @@ into the emulators' own files. None of that exists on iPhone. Checked on 28 Dec 
   web access, overscan, savestates, RetroAchievements, shaders, bezels, aspect ratio and other emulator settings,
   hotkeys, player order, starting a game at launch, video screensaver. Choosing the emulator per system or game stays.
 - **Hidden by ES itself** when the helper isn't there: Kodi, Wi-Fi, Bluetooth, BIOS check, netplay, manuals, updates.
-- **Not solved:** `bios/` in AcroBato's folder isn't read by RetroArch; BIOS files must go in RetroArch's own `system` folder.
+- **BIOS files:** RetroArch only looks in its own `system` folder. Before each RetroArch game, AcroBato copies what is
+  missing there from its `bios/` folder (`packaging/ios/Bios.h`) and never replaces a file. Only inside LiveContainer, and
+  only once RetroArch has been opened before (LiveContainer makes its data folder then).
 
 New menu entries from upstream need the same question: does it start a program, or write a file only Linux reads?
 
