@@ -12,7 +12,7 @@ Applied after 0001-relocatable-paths, apply-es-branding.py and apply-es-fixes.py
 - Missing virtual destructors, and new[] freed with delete.
 - Everything in the second half is inside #if ACROBATO_IOS (set by the iOS build only) and calls
   packaging/ios/AcroBatoIOS.mm: folders and log, SDL's framebuffer, sharp picture, notch, touch
-  positions, no drawing in the background, controller mapping, HTTPS checks, quitting, and
+  positions, finger-sized menus, no drawing in the background, controller mapping, HTTPS checks, quitting, and
   starting games through links to other apps.
 Exact-text edits; fails loudly if upstream changed. Usage: apply-es-ios.py <es source dir>
 """
@@ -79,6 +79,12 @@ edit('es-core/src/anim/ThemeAnimation.h', '\tstd::string propertyName;\n\tint du
 edit('es-core/src/BindingManager.h', 'class IBindable\n{\npublic:\n', 'class IBindable\n{\npublic:\n\tvirtual ~IBindable() { }\n')
 edit('es-app/src/FileFilterIndex.h', '\t~FileFilterIndex();', '\tvirtual ~FileFilterIndex();')
 edit('es-core/src/utils/ZipFile.cpp', '\t\t\tdelete utf8buf;', '\t\t\tdelete[] utf8buf;')
+
+# never set: menus read a random value
+edit('es-core/src/components/ComponentList.h', '\tComponentListFlags::UpdateType mUpdateType;',
+     '\tComponentListFlags::UpdateType mUpdateType = ComponentListFlags::UPDATE_WHEN_SELECTED;')
+# GLSL ES doesn't turn whole numbers into decimals
+edit('resources/shaders/shadow.glsl', 'if (sampled.a > 0) {', 'if (sampled.a > 0.0) {')
 
 # the stand-ins go right after each file's first include
 for f in ('es-core/src/utils/Platform.cpp', 'es-app/src/ApiSystem.cpp', 'es-app/src/guis/GuiMenu.cpp',
@@ -203,6 +209,21 @@ add(R, '\tbool onScreenSizeChanged(int width, int height)\n\t{\n', """\t\tauto p
 edit(R, '\t\tscreenOffsetY = Settings::getInstance()->getInt("ScreenOffsetY");\n',
      '\t\tscreenOffsetY = Settings::getInstance()->getInt("ScreenOffsetY");\n#if ACROBATO_IOS\n'
      '\t\tscreenOffsetX = phone.left;\n\t\tscreenWidth = width - phone.left - phone.right;\n#endif\n')
+
+# phones: menus fill the screen, rows big enough for a finger (UI settings still override)
+edit(R, '\t\t//return true;\n\t\treturn isSmallScreen();\n',
+     '#if ACROBATO_IOS\n\t\tif (AcroBatoIOS::phone())\n\t\t\treturn true;\n#endif\n\t\treturn isSmallScreen();\n')
+for setting, size in (('MenuFontScale', '2.0f'), ('FontScale', '1.25f')):
+    head = (f'\t\tauto scale = Settings::getInstance()->getString("{setting}");\n\t\tif (!scale.empty())\n\t\t{{\n'
+            '\t\t\tauto val = Utils::String::toFloat(scale);\n\t\t\tif (val > 0 && val < 4)\n\t\t\t\treturn val;\n\t\t}\n')
+    edit(R, head, head + f'#if ACROBATO_IOS\n\t\tif (AcroBatoIOS::phone())\n\t\t\treturn {size};\n#endif\n')
+
+# "configure input" waits for a button: without a controller a tap closes it
+D = 'es-core/src/guis/GuiDetectDevice.cpp'
+edit(D, '\tPowerSaver::pause();\n', '\tPowerSaver::pause();\n#if ACROBATO_IOS\n\tif (config->getDeviceId() == DEVICE_MOUSE)\n\t{\n'
+     '\t\tif (input.value != 0)\n\t\t{\n\t\t\tPowerSaver::resume();\n\t\t\tdelete this;\n\t\t}\n\t\treturn true;\n\t}\n#endif\n')
+edit(D, '_("PRESS ESC OR A HOTKEY TO CANCEL.")', 'ACROBATO_IOS ? std::string("TAP ANYWHERE TO CANCEL") : std::string(_("PRESS ESC OR A HOTKEY TO CANCEL."))')
+edit(D, '#include "guis/GuiDetectDevice.h"\n', '#include "guis/GuiDetectDevice.h"\n#ifndef ACROBATO_IOS\n#define ACROBATO_IOS 0\n#endif\n')
 
 # SDL draws to its own framebuffer on iOS; number 0 doesn't exist there
 G = 'es-core/src/renderers/Renderer_GLES30.cpp'

@@ -3,6 +3,15 @@
 Target: iPhone 11 (A13, 4 GB), iOS 26, inside LiveContainer. Checked 28 Dec 2026.
 "Checked" = compiled, linked or read in source. Nothing has run on a phone yet.
 
+## Test runs so far (28 Dec 2026)
+- Test app on GitHub's simulated iPhone 11 (iOS 26.5): draws, sound, files and notch all fine.
+- AcroBato, first run: opened its window, then closed while loading the theme, and couldn't read pictures. Causes: objects
+  deleted through a base class without a virtual destructor (Apple's compiler makes that a crash; the grid and
+  carousel had it too), and FreeImage never being started. Both fixed.
+- The same source also ran on Linux with memory checking (clang, ASan + UBSan, 1600x828, OpenGL ES 3), using taps only:
+  menus, game list, settings, scrolling, Content Downloader and Install. No memory errors. It showed menu rows
+  2.6 mm high (now about 5 mm, full-screen menus) and two shaders that don't compile on OpenGL ES (fixed).
+
 ## Known good
 - EmulationStation 200/200 files, SDL2 2.32.10 (186 files) and FreeImage 3.18 compile for iOS arm64.
 - Trial link (lld, iOS 16.5 SDK) of those plus the bundled externals: the only missing symbols belong to
@@ -19,7 +28,7 @@ All of it is in `packaging/ios/AcroBatoIOS.mm` and the iOS half of `scripts/appl
 | Problem | What was done |
 |---|---|
 | ES draws to framebuffer 0, which doesn't exist on iOS (black screen) | It asks which one SDL made and uses that everywhere |
-| Apps built with the iOS 27 SDK crash at launch with SDL2 | Built with Xcode 26 on `macos-26` |
+| Apps built with the iOS 27 SDK crash at launch with SDL2 | Built with Xcode 26 (`macos-26`, `macos-15`) |
 | Screen size read before the phone has turned | Landscape only, waits for the turn, handles later changes |
 | Blurry picture, menus under the notch | Full resolution, menus kept clear of the notch, touches converted to match |
 | iOS kills apps that draw in the background | Drawing stops; the menu position is saved first |
@@ -56,8 +65,9 @@ Each step only matters once the one before it works. "Plan B" is ready to do, no
 - Plan B: OpenGL ES 2 renderer, then ANGLE. For memory: lower ES's texture limit (`MaxVRAM`), then smaller theme pictures.
 
 **2. Moving around by touch**
-- Expected: taps work, but there is no "back" gesture; the button hints at the bottom can be tapped, and may be too small.
-- Plan: on-screen buttons for back and menu, a swipe from the edge for back, swipes to scroll. A controller works around all of it.
+- Tried on Linux: taps, drag to scroll, BACK buttons, and the hints at the bottom (MENU, OPTIONS, BACK) all work by tap.
+- If the bottom hints are hard to hit next to the home bar: move them up, or add a swipe from the edge for back.
+- "Configure input" had no way out by touch: a tap now closes it.
 - If a controller isn't seen in LiveContainer: turn its Bluetooth access on in iOS Settings; test the same app through SideStore to see whose fault it is.
 
 **3. Installing emulators from the Content Downloader**

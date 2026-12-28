@@ -14,6 +14,7 @@ namespace AcroBatoIOS
 	void prepare();                       // first thing in main(): folders, log, SDL settings
 	void step(const std::string& text);   // one line in the start-up log
 	Screen screen(SDL_Window* window, bool waitForLandscape);
+	bool phone(); // false on an iPad
 	void toPixels(int& x, int& y);        // touch position (points) -> position in the menus (pixels)
 	bool inBackground();                  // iOS kills apps that draw while in the background
 	void waitForForeground();

@@ -66,6 +66,8 @@ else
   rm -f "$T"/art/logos/{pixn,pixn-bato,pixn-rb,batocera-pixn,pixel}.* "$T"/art/logos/arcadepc* \
     "$T"/art/background/pixn*.jpg "$T"/art/consoles/pixn.png
   cp -R "$HERE/packaging/theme/es-theme-carbon/." "$T/"
+  # "= 32" doesn't compile on OpenGL ES: menus had no blurred background
+  sed -i.bak 's/float Size = 32;/float Size = 32.0;/' "$T/subsets/gaussianblur.glsl" && rm "$T/subsets/gaussianblur.glsl.bak"
   cp "$IOS/es_systems.cfg" "$E/es_systems.cfg"
   python3 "$HERE/scripts/prune-theme.py" "$T" "$E/es_systems.cfg"
   python3 - "$E/es_systems.cfg" "$APP/share/systems.txt" <<'PY'

@@ -10,7 +10,7 @@ permissions:
   contents: read
 concurrency:
   group: ios-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false # Macs are scarce: let a running test finish
 jobs:
   build:
     strategy:

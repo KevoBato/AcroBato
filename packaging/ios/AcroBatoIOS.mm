@@ -300,6 +300,12 @@ namespace AcroBatoIOS
 		return s;
 	}
 
+	bool phone()
+	{
+		static const bool yes = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
+		return yes;
+	}
+
 	void toPixels(int& x, int& y)
 	{
 		x = (int)(x * touchScale) - touchLeft;

@@ -83,7 +83,7 @@
       "id": "dolphin",
       "name": "DolphiniOS",
       "group": "EMULATORS",
-      "description": "GameCube and Wii emulator (needs JIT; opens the app, not the game)",
+      "description": "GameCube, Wii (needs JIT; opens only the app)",
       "source": {
         "type": "github",
         "repo": "OatmealDome/dolphin-ios",
@@ -100,7 +100,7 @@
       "id": "delta",
       "name": "Delta",
       "group": "EMULATORS",
-      "description": "Nintendo systems (this GitHub build is from 2024; the App Store may have a newer one)",
+      "description": "Nintendo systems (2024 build; App Store may be newer)",
       "source": {
         "type": "github",
         "repo": "rileytestut/Delta",
