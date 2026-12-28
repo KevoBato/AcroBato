@@ -3,6 +3,8 @@
 Status: **EmulationStation compiles for iOS; there is no app to install yet.** Nothing has been
 linked or run on a phone. Test device: iPhone 11 (A13, 4 GB RAM), iOS 26.
 
+Risks, fixes and test order for the first build: [ios-first-build.md](ios-first-build.md).
+
 ## What carries over
 
 | Part | On iOS |
