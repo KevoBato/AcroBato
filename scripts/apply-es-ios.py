@@ -27,7 +27,7 @@ ios = Path(__file__).resolve().parent.parent / 'packaging/ios'
 def edit(rel, old, new, count=1):
     p = root / rel
     s = p.read_text()
-    if (new in s) if new else (old not in s):
+    if new in s:
         return  # already applied
     if s.count(old) != count:
         sys.exit(f'{rel}: expected {count} match(es) of {old[:60]!r}, found {s.count(old)}')
@@ -116,10 +116,15 @@ edit('es-core/CMakeLists.txt', 'if(${GLSystem} MATCHES "OpenGL ES 3.0")\n',
      'if(ACROBATO_IOS)\n\tLIST(APPEND CORE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/utils/AcroBatoIOS.mm)\nendif()\n\n'
      'if(${GLSystem} MATCHES "OpenGL ES 3.0")\n')
 # reading real CD drives: not on a phone, and doesn't compile there
-edit('external/libcheevos/CMakeLists.txt', '-DHAVE_CDROM ', '')
-for f in ('cdrom/cdrom.c', 'vfs/vfs_implementation_cdrom.c'):
-    edit('external/libcheevos/CMakeLists.txt', '\t${CMAKE_CURRENT_SOURCE_DIR}/libretro-common/src/%s\n' % f, '')
-
+p = root / 'external/libcheevos/CMakeLists.txt'
+s = p.read_text()
+if '-DHAVE_CDROM ' in s:
+    s = s.replace('-DHAVE_CDROM ', '')
+    # libchdr_cdrom.c stays: it reads CHD disc images, not drives
+    s, n = re.subn(r'(?m)^[^\n]*/src/(cdrom/cdrom|vfs/vfs_implementation_cdrom)\.c\s*?\n', '', s)
+    assert n == 2, 'cdrom lines changed upstream'
+    p.write_text(s)
+    print('edited external/libcheevos/CMakeLists.txt')
 # its old zlib files forget these; today's compilers stop on that
 edit('external/libcheevos/CMakeLists.txt', 'add_definitions("-DRC_DISABLE_LUA")\n',
      'if(ACROBATO_IOS)\n\tset(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -include stdio.h -include stdlib.h -include string.h -include unistd.h")\nendif()\n'

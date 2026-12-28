@@ -39,7 +39,7 @@ B="$W/$TARGET/$WHAT"
 if [ "$WHAT" = probe ]; then
   NAME="AcroBato Test" EXE=AcroBatoTest ID=io.github.kevobato.acrobato.test SCHEME=acrobatotest
   cmake -S "$IOS/probe" -B "$B" "${CMAKE[@]}"
-  cmake --build "$B"
+  cmake --build "$B" -- -k 0
   cp "$B/$EXE" "$APP/$EXE"
 else
   NAME="AcroBato" EXE=AcroBato ID=io.github.kevobato.acrobato SCHEME=acrobato
@@ -52,7 +52,7 @@ else
     mv "$ES.new" "$ES"
   fi
   cmake -S "$ES" -B "$B" "${CMAKE[@]}" "-DACROBATO_IOS=$IOS" -DGLES3=ON -DBATOCERA=ON -DCEC=OFF -DDISABLE_KODI=ON
-  cmake --build "$B"
+  cmake --build "$B" -- -k 0
   cp "$ES/emulationstation" "$APP/$EXE"
 
   # ---- menus' files: same layout as the Linux app's usr/share

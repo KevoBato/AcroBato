@@ -44,7 +44,7 @@ jobs:
             if ! scripts/build-ios.sh ${{ matrix.target }} $what > out/ios/build-$what.log 2>&1; then
               echo "::endgroup::"
               tail -n 150 out/ios/build-$what.log
-              msg="$(grep -E 'error:|Error|FAILED:|undefined|duplicate symbol|referenced from' out/ios/build-$what.log | cut -c1-300 | head -40)"
+              msg="$(grep -E 'error:|Error|FAILED:|undefined|duplicate symbol|referenced from' out/ios/build-$what.log | cut -c1-300 | sort -u | head -60)"
               msg="$msg"$'\n---\n'"$(tail -n 25 out/ios/build-$what.log | cut -c1-300)"
               msg="${msg//'%'/%25}"; echo "::error title=build $what::${msg//$'\n'/%0A}"
               failed=1
