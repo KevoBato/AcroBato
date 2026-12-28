@@ -80,9 +80,10 @@ edit('es-core/src/BindingManager.h', 'class IBindable\n{\npublic:\n', 'class IBi
 edit('es-app/src/FileFilterIndex.h', '\t~FileFilterIndex();', '\tvirtual ~FileFilterIndex();')
 edit('es-core/src/utils/ZipFile.cpp', '\t\t\tdelete utf8buf;', '\t\t\tdelete[] utf8buf;')
 
-# never set: menus read a random value
+# never set: menus and the game grid read a random value
 edit('es-core/src/components/ComponentList.h', '\tComponentListFlags::UpdateType mUpdateType;',
      '\tComponentListFlags::UpdateType mUpdateType = ComponentListFlags::UPDATE_WHEN_SELECTED;')
+edit('es-core/src/components/GridTileComponent.h', '\tbool mSelected;', '\tbool mSelected = false;')
 # GLSL ES doesn't turn whole numbers into decimals
 edit('resources/shaders/shadow.glsl', 'if (sampled.a > 0) {', 'if (sampled.a > 0.0) {')
 

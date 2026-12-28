@@ -16,6 +16,10 @@
 + (NSURL*)appGroupPath;
 + (NSString*)lcAppUrlScheme;
 + (void)setWebPageUrlForNextLaunch:(NSString*)url;
++ (NSArray<NSString*>*)lcUrlSchemes;
++ (BOOL)isLCSchemeInUse:(NSString*)scheme;
++ (NSString*)getContainerUsingLCSchemeWithFolderName:(NSString*)folder;
++ (BOOL)launchToGuestAppWithURL:(NSURL*)url;
 @end
 
 namespace
@@ -183,7 +187,13 @@ namespace
 		return true;
 	}
 
-	// Folder name of an app inside LiveContainer (its links use that name), or nil
+	// "Shared apps" live in a folder that every LiveContainer on the phone can use
+	bool isShared(NSString* path)
+	{
+		return [path containsString:@"/Shared/AppGroup/"];
+	}
+
+	// Folder of an app inside LiveContainer (its links use the folder's name), or nil
 	NSString* findInLiveContainer(NSString* executable)
 	{
 		NSMutableArray<NSString*>* roots = [NSMutableArray array];
@@ -196,12 +206,48 @@ namespace
 		for (NSString* root in roots)
 			for (NSString* name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:root error:nil])
 			{
-				NSDictionary* info = [NSDictionary dictionaryWithContentsOfFile:
-					[NSString stringWithFormat:@"%@/%@/Info.plist", root, name]];
+				NSString* folder = [root stringByAppendingPathComponent:name];
+				NSDictionary* info = [NSDictionary dictionaryWithContentsOfFile:[folder stringByAppendingPathComponent:@"Info.plist"]];
 				if ([[info[@"CFBundleExecutable"] description] caseInsensitiveCompare:executable] == NSOrderedSame && info)
-					return name;
+					return folder;
 			}
 		return nil;
+	}
+
+	bool inUse(NSString* scheme)
+	{
+		Class shared = NSClassFromString(@"LCSharedUtils");
+		return [shared respondsToSelector:@selector(isLCSchemeInUse:)] && [shared isLCSchemeInUse:scheme];
+	}
+
+	// Another LiveContainer (LiveContainer2, 3) that can run an app while AcroBato stays open, or nil.
+	// Best is the one already running the app, then a free one, then any.
+	NSString* otherLiveContainer(NSString* appFolder)
+	{
+		Class shared = NSClassFromString(@"LCSharedUtils");
+		if (![shared respondsToSelector:@selector(lcUrlSchemes)])
+			return nil;
+		NSString* data = [NSDictionary dictionaryWithContentsOfFile:
+			[appFolder stringByAppendingPathComponent:@"LCAppInfo.plist"]][@"LCDataUUID"];
+		NSString* running = nil;
+		if (data && [shared respondsToSelector:@selector(getContainerUsingLCSchemeWithFolderName:)])
+			running = [shared getContainerUsingLCSchemeWithFolderName:data];
+		if ([running hasSuffix:@".liveprocess"])
+			running = running.stringByDeletingPathExtension;
+		NSString *free = nil, *any = nil;
+		for (NSString* scheme in [shared lcUrlSchemes])
+		{
+			if ([scheme isEqualToString:liveContainerScheme()]
+				|| ![UIApplication.sharedApplication canOpenURL:[NSURL URLWithString:[scheme stringByAppendingString:@"://"]]])
+				continue;
+			if ([scheme isEqualToString:running])
+				return scheme;
+			if (!free && !inUse(scheme))
+				free = scheme;
+			if (!any)
+				any = scheme;
+		}
+		return free ?: any;
 	}
 }
 
@@ -366,14 +412,29 @@ namespace AcroBatoIOS
 				if (!folder)
 				{
 					error = std::string(app.UTF8String) + " is not installed in LiveContainer.";
+					if (![liveContainerScheme() isEqualToString:@"livecontainer"])
+						error = std::string(app.UTF8String) + " was not found. If it is installed, open the first LiveContainer, hold "
+							"its icon, open its settings and choose \"Convert to Shared App\".";
 					return false;
 				}
 				NSString* scheme = liveContainerScheme();
+				NSString* other = isShared(folder) ? otherLiveContainer(folder) : nil;
+				bool readable = isShared(@(path.c_str())); // by another LiveContainer
+				if (other && readable)
+					scheme = other; // straight to it: LiveContainer itself would drop the game if the emulator is already open
 				NSString* packed = [[link dataUsingEncoding:NSUTF8StringEncoding] base64EncodedStringWithOptions:0];
 				NSCharacterSet* ok = NSCharacterSet.alphanumericCharacterSet; // base64 has + / =
 				link = [NSString stringWithFormat:@"%@://livecontainer-launch?bundle-name=%@&open-url=%@",
-					scheme, escape(folder),
+					scheme, escape(folder.lastPathComponent),
 					[packed stringByAddingPercentEncodingWithAllowedCharacters:ok]];
+				Class shared = NSClassFromString(@"LCSharedUtils");
+				if (other && !readable && [shared respondsToSelector:@selector(launchToGuestAppWithURL:)])
+				{
+					// LiveContainer would pick the other one, which can't read AcroBato's games: stay in this one
+					step(std::string("launch, AcroBato is not a shared app: ") + link.UTF8String);
+					[shared launchToGuestAppWithURL:[NSURL URLWithString:link]];
+					return true;
+				}
 			}
 			else if (emulator == "libretro")
 				// Separate apps can't read each other's files: ask for the game by name, from RetroArch's own list
@@ -403,6 +464,8 @@ namespace AcroBatoIOS
 		{
 			for (NSDictionary* e in catalog(@"emulators"))
 			{
+				if (inLiveContainer() && [e[@"id"] isEqual:@"livecontainer"])
+					continue;
 				NSString* repo = e[@"source"][@"repo"];
 				NSString* page = repo ? [@"https://github.com/" stringByAppendingString:repo] : e[@"source"][@"url"];
 				bool installed = inLiveContainer() && e[@"app"] && findInLiveContainer(e[@"app"]);
@@ -448,11 +511,29 @@ namespace AcroBatoIOS
 					return;
 				}
 				UIPasteboard.generalPasteboard.string = ipa; // in case the automatic way fails
+				// Only the first LiveContainer installs. From another one it can do so while AcroBato stays open
+				NSString* first = @"livecontainer";
+				bool stay = ![liveContainerScheme() isEqualToString:first];
+				if (stay && inUse(first))
+				{
+					message([@"Install " stringByAppendingString:name], @"Another app is open in the first LiveContainer. "
+						"Close it in the app switcher, then try again.");
+					return;
+				}
 				UIAlertController* ask = [UIAlertController alertControllerWithTitle:[@"Install " stringByAppendingString:name]
-					message:@"LiveContainer will open and download it. If nothing starts: tap +, choose Install from URL, and paste. The link is already copied."
+					message:stay
+						? @"The first LiveContainer will open and download it; AcroBato stays open. When it is installed, hold its icon there, open its settings and choose Convert to Shared App."
+						: @"LiveContainer will open and download it. If nothing starts: tap +, choose Install from URL, and paste. The link is already copied."
 					preferredStyle:UIAlertControllerStyleAlert];
 				[ask addAction:[UIAlertAction actionWithTitle:@"Later" style:UIAlertActionStyleCancel handler:nil]];
 				[ask addAction:[UIAlertAction actionWithTitle:@"Open LiveContainer" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+					if (stay)
+					{
+						step("install: sent to the first LiveContainer");
+						[UIApplication.sharedApplication openURL:[NSURL URLWithString:[@"livecontainer://install?url="
+							stringByAppendingString:escape(ipa)]] options:@{} completionHandler:nil];
+						return;
+					}
 					step(leaveInstallForLiveContainer(ipa) ? "install: left for LiveContainer" : "install: by hand (old LiveContainer)");
 					NSString* scheme = liveContainerScheme();
 					[UIApplication.sharedApplication openURL:[NSURL URLWithString:[scheme

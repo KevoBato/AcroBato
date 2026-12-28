@@ -1,7 +1,7 @@
 # AcroBato on iPhone: plan and status
 
-Status: **EmulationStation compiles for iOS; there is no app to install yet.** Nothing has been
-linked or run on a phone. Test device: iPhone 11 (A13, 4 GB RAM), iOS 26.
+Status: **works on an iPhone 11 (iOS 26) inside LiveContainer**: menus by touch, installing RetroArch from the Content
+Downloader, and starting a game (28 Dec 2026). Built by `.github/workflows/ios.yml`. Details: [ios-first-build.md](ios-first-build.md).
 
 Risks, fixes and test order for the first build: [ios-first-build.md](ios-first-build.md).
 
@@ -38,7 +38,7 @@ sit in the emulator's folder. iOS doesn't return to AcroBato by itself after a g
 ## LiveContainer (the expected setup)
 
 Most users will run AcroBato and the emulators inside LiveContainer, installed with SideStore. Read from
-LiveContainer's source (27 Dec 2026); not tried on a phone yet.
+LiveContainer's source (27 Dec 2026).
 
 - **Files: simpler.** Apps inside are not sandboxed from each other, so all emulators can read one
   `roms/` and `bios/` folder owned by AcroBato, and AcroBato can see which emulators are installed
@@ -54,6 +54,19 @@ LiveContainer's source (27 Dec 2026); not tried on a phone yet.
   link is also copied, for "+", "Install from URL", paste.
 - **Version.** 3.8.0 or newer: older ones can lose the link that starts a game.
 - **JIT** is switched on per app in LiveContainer, not by AcroBato.
+
+### With LiveContainer2: AcroBato stays open
+Not tried on a phone yet. One LiveContainer runs one app, but a second copy is a separate app to iOS, so both stay open.
+- Put AcroBato in **LiveContainer2** and let the first one run emulators: only the first may install apps, and it can do
+  that by link (`livecontainer://install?url=`) while AcroBato waits behind it.
+- AcroBato and each emulator must be **shared apps** (app settings, "Convert to Shared App"), else the other copy can't see them or the games.
+- AcroBato sends the game straight to the other LiveContainer. Left to itself, LiveContainer only brings an emulator that is
+  already open to the front and drops the new game.
+- If AcroBato is not shared, it stays in one LiveContainer as before.
+- Costs: a third app slot on a free Apple ID (SideStore and two LiveContainers make 3) and one more weekly refresh. Shared
+  apps' folders **don't show in the Files app**, so games must be added before converting. Next step: an "add games" button that opens
+  the file picker. iOS may still close AcroBato when memory is short; it reopens where it was.
+- LiveContainer's own multitasking (windows) would also keep AcroBato open. Second choice: it runs apps as extensions, with less memory.
 
 AcroBato detects LiveContainer by `LC_HOME_PATH` and uses the plain links otherwise.
 
