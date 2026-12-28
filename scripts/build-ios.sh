@@ -61,6 +61,10 @@ else
   E="$APP/share/emulationstation"; T="$E/themes/es-theme-carbon"
   mkdir -p "$T" "$E/resources"
   cp -R "$ES/resources/." "$E/resources/"
+  # languages; and an empty list of emulator settings, else menus offer all of them (they'd do nothing)
+  mkdir -p "$E/resources/locale"; cp -R "$ES/locale/lang" "$E/resources/locale/"
+  echo '<features/>' > "$E/es_features.cfg"
+  mkdir -p "$APP/share/batocera"; echo "$VERSION" > "$APP/share/batocera/batocera.version"
   (cd "$THEME" && tar cf - --exclude .git .) | tar xf - -C "$T"
   # same clean-up as build-appdir.sh: no third-party logos, AcroBato's own files on top
   rm -f "$T"/art/logos/{pixn,pixn-bato,pixn-rb,batocera-pixn,pixel}.* "$T"/art/logos/arcadepc* \

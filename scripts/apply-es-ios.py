@@ -14,6 +14,7 @@ Applied after 0001-relocatable-paths, apply-es-branding.py and apply-es-fixes.py
   packaging/ios/AcroBatoIOS.mm: folders and log, SDL's framebuffer, sharp picture, notch, touch
   positions, finger-sized menus, no drawing in the background, controller mapping, HTTPS checks, quitting, and
   starting games through links to other apps.
+- At the end: menu entries that need Linux are answered another way or left out (list in docs/ios.md).
 Exact-text edits; fails loudly if upstream changed. Usage: apply-es-ios.py <es source dir>
 """
 import importlib.util
@@ -366,3 +367,92 @@ add(A, '\treturn executeScript("batocera-store remove \\"" + name + "\\"", func)
 swap('es-app/src/ContentInstaller.cpp',
      '\t\t\t\tmWindow->displayNotificationMessage(ICONINDEX + data.second + " : " + _("PACKAGE INSTALLED SUCCESSFULLY"));\n',
      '\t\t\t\tmWindow->displayNotificationMessage(ICONINDEX + updateStatus.first);\n')
+
+
+# ---- things that need Linux: answer them the iPhone way, or leave out menu entries that do nothing ----
+def cut(rel, first, until):
+    """Leave out everything from the text first up to (not including) the text until."""
+    p = root / rel
+    s = p.read_text()
+    mark = '#if !ACROBATO_IOS\n' + first
+    if mark in s:
+        return
+    if s.count(first) != 1 or s.count(until, s.index(first)) < 1:
+        sys.exit(f'{rel}: could not leave out {first[:60]!r}')
+    a = s.index(first)
+    b = s.index(until, a)
+    part = s[a:b]
+    assert len(re.findall(r'(?m)^#if', part)) == len(re.findall(r'(?m)^#endif', part)), f'{rel}: uneven #if in {first[:60]!r}'
+    p.write_text(s[:a] + '#if !ACROBATO_IOS\n' + part + '#endif\n' + s[b:])
+    print(f'edited {rel}')
+
+
+# Settings for the emulators: on Linux AcroBato writes them into the emulator's own files. Emulators are
+# separate apps here, so those would do nothing. The website key for RetroAchievements pages isn't there either.
+add(A, 'bool ApiSystem::isScriptingSupported(ScriptId script)\n{\n',
+    '\tif (script == SHADERS || script == VIDEOFILTERS || script == DECORATIONS || script == RETROACHIVEMENTS)\n\t\treturn false;\n')
+# Apple counts blocks in f_frsize; f_bsize is up to 256 times bigger
+edit(A, 'fiData.f_bfree * fiData.f_bsize)', '(unsigned long long)fiData.f_bfree * fiData.f_frsize)')
+edit(A, '(unsigned long long) (fiData.f_bsize)', '(unsigned long long) (fiData.f_frsize)', 2)
+
+P = 'es-core/src/utils/Platform.cpp'
+edit(P, 'ifName.find("eth") != std::string::npos', 'ifName.find("eth") != std::string::npos || ifName.find("pdp_ip") != std::string::npos /* iPhone: mobile data */', 2)
+edit(P, '#include "utils/IosCompat.h"\n', '#include "utils/IosCompat.h"\n#include <SDL_power.h>\n')
+add(P, '\t\t\tstatic std::string batteryStatusPath;\n', """\t\t\tint percent = -1;
+\t\t\tauto power = SDL_GetPowerInfo(nullptr, &percent);
+\t\t\tret.hasBattery = percent >= 0;
+\t\t\tret.isCharging = power == SDL_POWERSTATE_CHARGING || power == SDL_POWERSTATE_CHARGED;
+\t\t\tret.level = percent < 0 ? 0 : percent;
+\t\t\treturn ret;
+""", after=False)
+
+# savestates: each emulator app keeps its own, AcroBato can't see or start them
+add('es-app/src/SaveStateRepository.cpp', 'bool SaveStateRepository::isEnabled(FileData* game)\n{\n', '\treturn false;\n')
+
+U = 'es-app/src/guis/GuiMenu.cpp'
+cut(U, '\t// Custom config for systems\n\ts->addGroup(_("SAVESTATES"));\n', '\ts->addGroup(_("SYSTEM SETTINGS"));\n')
+cut(U, '#if !WIN32\n\n\tstd::string curLayout = ', '\t// Timezone\n')
+cut(U, '#ifdef BATOCERA\n\ts->addGroup(_("HARDWARE"));\n', '\t// Developer options\n\tif (isFullUI)\n')
+cut(U, '#ifndef WIN32\n\t// Set as boot game\n', '\n\tmWindow->pushGui(systemConfiguration);\n')
+cut(U, '#ifdef BATOCERA\n\t// overscan\n', '\n\ts->addGroup(_("TOOLS"));\n')
+cut(U, '\t// WEB ACCESS\n', '\t// log level\n')
+cut(U, '\tif (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::GAMESETTINGS))\n\t{\n\t\tauto retroarchRgui', '\tauto invertJoy = ')
+cut(U, '  s->addSwitch(_("RIGHT ANALOG STICK CHANGES VOLUME"),\n', '//#if !defined(WIN32)\n')
+cut(U, '#if defined(BATOCERA)\n\t// PS3 controller enable\n', '\n#if defined(WIN32)\n')
+cut(U, '\ts->addEntry(_("FIND ALL GAMES WITH NETPLAY/ACHIEVEMENTS"), false,', '\ts->addEntry(_("CLEAR CACHES")')
+K = 'es-app/src/guis/GuiControllersSettings.cpp'
+cut(K, '#ifdef BATOCERA\n\taddGroup(_("BEHAVIOR"));\n', '#ifdef BATOCERA\n\t// controller LEDs\n')
+cut(K, '\taddGroup(controllers_group_label);\n', '}\n\nvoid GuiControllersSettings::openControllersHotkeys()\n')
+cut(K, '\taddSwitch(_("SHOW GUN NOTIFICATIONS")', '\n#if !ACROBATO_IOS\n#ifdef BATOCERA\n\taddGroup(_("BEHAVIOR"));\n')
+cut('es-app/src/guis/GuiSystemInformation.cpp', '\taddWithLabel(_("SYSTEM DISK USAGE")', '\tstd::vector<std::string> infos = ')
+
+# no video player on iPhone yet
+N = 'es-app/src/guis/GuiGeneralScreensaverOptions.cpp'
+swap(N, '\t\tctlBehavior->addRange({ "dim", "black", "random video", "slideshow" }, ssBehavior);\n',
+     '\t\tctlBehavior->addRange({ "dim", "black", "slideshow" }, ssBehavior);\n')
+cut('es-app/src/guis/GuiGameOptions.cpp', '\t\tif (hasVideo)\n\t\t{\n\t\t\tmMenu.addEntry(_("VIEW FULLSCREEN VIDEO")', '\t\tif (hasAlternateMedias)\n')
+
+# SDL keeps the phone awake. Let it lock itself again once AcroBato's screensaver has started
+Z = 'es-app/src/SystemScreenSaver.cpp'
+add(Z, '\tif (mState == STATE_INACTIVE)\n\t\tScripting::fireEvent("screensaver-start", screensaver_behavior);\n\n\tstopScreenSaver();\n',
+    '\tSDL_EnableScreenSaver();\n')
+add(Z, 'void SystemScreenSaver::stopScreenSaver()\n{\n', '\tSDL_DisableScreenSaver();\n')
+
+# Languages: Linux uses gettext, which isn't on iOS. The code for Windows reads the .po files itself: use that
+# (build-ios.sh copies them). Texts are looked up from several threads, so take turns.
+for f, count in (('es-core/src/LocaleES.h', 1), ('es-core/src/LocaleES.cpp', 1)):
+    edit(f, '#if !defined(WIN32)\n', '#if !defined(WIN32) && !ACROBATO_IOS\n', count)
+edit('es-core/src/LocaleES.h', '#define _U(x) Utils::String::convertFromWideString(L ## x)\n\nstruct PluralRule',
+     '#if ACROBATO_IOS\n#define _U(x) x\n#else\n#define _U(x) Utils::String::convertFromWideString(L ## x)\n#endif\n\nstruct PluralRule')
+edit('es-core/src/LocaleES.h', '};\n\n#define _U(x) Utils::String::convertFromWideString(L ## x)\n\n#define _(x)', '};\n\n#define _(x)')
+F = 'es-core/src/LocaleES.cpp'
+edit(F, 'std::map<std::string, std::string> EsLocale::mItems;\n', '#if ACROBATO_IOS\n#include <mutex>\n#include <vector>\n'
+     'static std::recursive_mutex& turn() { static std::recursive_mutex m; return m; }\n'
+     '#define TAKE_TURN std::lock_guard<std::recursive_mutex> turnLock(turn());\n#else\n#define TAKE_TURN\n#endif\n\n'
+     'std::map<std::string, std::string> EsLocale::mItems;\n')
+edit(F, 'std::ifstream file(xmlpath);', 'std::ifstream po(xmlpath);')
+edit(F, 'std::getline(file, line)', 'std::getline(po, line)', 4)
+cut(M, '\tif (Utils::FileSystem::exists("./locale/lang")) // for local builds\n', '#endif\n\n\tsetlocale(LC_TIME, "");\n')
+for f in ('getText(const std::string& text)', 'getTextWithContext(const std::string& context, const std::string& text)',
+          'nGetText(const std::string msgid, const std::string msgid_plural, int n)'):
+    edit(F, f'const std::string EsLocale::{f}\n{{\n', f'const std::string EsLocale::{f}\n{{\n\tTAKE_TURN\n')

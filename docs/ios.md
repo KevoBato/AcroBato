@@ -85,6 +85,21 @@ all 200 source files in the build compile. Order: the Batocera patches in `build
 `config-event-codes` (needs the Linux-patched SDL), `patches/emulationstation/*.patch`, then
 `apply-es-branding.py`, `apply-es-fixes.py`, `apply-es-ios.py`.
 
+## Linux-only parts of the menus
+
+AcroBato's menus were written for a computer: they start helper programs, read Linux folders and write settings
+into the emulators' own files. None of that exists on iPhone. Checked on 28 Dec 2026, item by item:
+
+- **Has an iPhone answer now:** artwork search, languages (the Windows reader for `.po` files), battery level, free
+  space (Apple counts blocks in `f_frsize`), "are you online" on mobile data, AcroBato's version number, auto-lock.
+- **Left out, because it would do nothing:** keyboard layout, everything under HARDWARE and STORAGE, security, public
+  web access, overscan, savestates, RetroAchievements, shaders, bezels, aspect ratio and other emulator settings,
+  hotkeys, player order, starting a game at launch, video screensaver. Choosing the emulator per system or game stays.
+- **Hidden by ES itself** when the helper isn't there: Kodi, Wi-Fi, Bluetooth, BIOS check, netplay, manuals, updates.
+- **Not solved:** `bios/` in AcroBato's folder isn't read by RetroArch; BIOS files must go in RetroArch's own `system` folder.
+
+New menu entries from upstream need the same question: does it start a program, or write a file only Linux reads?
+
 ## Next
 
 The app, the Content Downloader and starting games are written; `.github/workflows/ios.yml` builds and tests them
