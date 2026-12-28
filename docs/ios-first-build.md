@@ -118,3 +118,6 @@ Each step only matters once the one before it works. "Plan B" is ready to do, no
 - Controllers, long sessions and memory, coming back after a game, saves.
 - JIT inside LiveContainer on iOS 26. RewindBox says LiveContainer is unsupported for its built-in emulators.
 - iOS 27 on this phone: LiveContainer has special handling for it, so stay on iOS 26 while testing.
+
+## Feedback from the phone, 28 Dec 2026 (one LiveContainer)
+Works: touch, downloading themes, PSP games. Artwork search found nothing: fixed in the next build, not yet tried on the phone.

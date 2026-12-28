@@ -16,6 +16,7 @@ Applied after 0001-relocatable-paths, apply-es-branding.py and apply-es-fixes.py
   starting games through links to other apps.
 Exact-text edits; fails loudly if upstream changed. Usage: apply-es-ios.py <es source dir>
 """
+import importlib.util
 import re
 import shutil
 import sys
@@ -291,6 +292,53 @@ add(F, '\tstd::string command = getlaunchCommand(options);\n\tif (command.empty(
 \t\treturn true;
 \t}
 """, after=False)
+
+# artwork: Linux runs the acrobato-scrape program, iOS apps can't run programs (packaging/ios/Scrape.h does its work)
+spec = importlib.util.spec_from_file_location('scrape', ios.parent / 'scraper/acrobato_scrape.py')
+scrape = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(scrape)
+(root / 'es-app/src/scrapers/ScrapeSystems.h').write_text(
+    '// Made by scripts/apply-es-ios.py from packaging/scraper/acrobato_scrape.py\n#pragma once\n#include <map>\n'
+    '#include <string>\n#include <vector>\nstatic const std::map<std::string, std::vector<std::string>> SYSTEMS = {\n'
+    + ''.join('\t{ "%s", { %s } },\n' % (k, ', '.join(f'"{f}"' for f in v[0])) for k, v in scrape.SYSTEMS.items() if v[0])
+    + '};\n')
+shutil.copy(ios / 'Scrape.h', root / 'es-app/src/scrapers/Scrape.h')
+F = 'es-app/src/scrapers/ExternalScraper.cpp'
+edit(F, '#include <cstdio>\n', '#include <cstdio>\n#if ACROBATO_IOS\n' + INC + '#include "Paths.h"\n#include "scrapers/Scrape.h"\n#endif\n')
+edit(F, '\tstd::string cmd = "acrobato-scrape "', """#if ACROBATO_IOS
+\tstd::string cache = Paths::getUserEmulationStationPath() + "/scrapers", source = mSource;
+\tUtils::FileSystem::createDirectory(cache);
+\tstd::string system = params.system->getName(), file = params.game->getPath();
+\tbool manual = params.isManualScrape;
+\trequests.push(std::unique_ptr<ScraperRequest>(new ExternalScraperRequest(results, Scraper::getScraperName(this),
+\t\t[=] { return Scrape::run(source, system, file, name, manual, cache, AcroBatoIOS::fetch); })));
+#else
+\tstd::string cmd = "acrobato-scrape \"""")
+edit(F, 'ExternalScraperRequest(results, scraperName, cmd)));\n', 'ExternalScraperRequest(results, scraperName, cmd)));\n#endif\n')
+edit(F, '\nstatic std::string str(const Value& o', """
+#if ACROBATO_IOS
+ExternalScraperRequest::ExternalScraperRequest(std::vector<ScraperSearchResult>& resultsWrite, const std::string& scraperName, std::function<std::string()> work)
+\t: ScraperRequest(resultsWrite), mScraperName(scraperName), mDone(false)
+{
+\tmThread = std::thread([this, work] { mOutput = work(); mDone = true; });
+}
+#endif
+
+static std::string str(const Value& o""")
+edit(F, '\t\treturn; // no results; never throw (an uncaught exception closes ES)\n', """#if ACROBATO_IOS
+\t\tsetError(err); // shown to the user
+#endif
+\t\treturn; // no results; never throw (an uncaught exception closes ES)
+""")
+edit('es-app/src/scrapers/ExternalScraper.h', '\t~ExternalScraperRequest();\n', """#if ACROBATO_IOS
+\tExternalScraperRequest(std::vector<ScraperSearchResult>& resultsWrite, const std::string& scraperName, std::function<std::string()> work);
+#endif
+\t~ExternalScraperRequest();
+""")
+edit('es-app/src/scrapers/ExternalScraper.h', '#include <atomic>\n', '#include <atomic>\n#include <functional>\n')
+F = 'es-app/src/scrapers/Scraper.cpp'
+edit(F, '\t{ "LaunchBox", new', '#if !ACROBATO_IOS // needs a 110 MB database\n\t{ "LaunchBox", new')
+edit(F, '\t{ "libretro", new', '#endif\n\t{ "libretro", new')
 
 # Content Downloader: the iPhone list, and links instead of Linux packages
 A = 'es-app/src/ApiSystem.cpp'

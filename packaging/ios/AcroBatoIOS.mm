@@ -375,6 +375,36 @@ namespace AcroBatoIOS
 		return path;
 	}
 
+	int fetch(const std::string& url, std::string* body)
+	{
+		@autoreleasepool
+		{
+			NSURL* address = [NSURL URLWithString:@(url.c_str())];
+			if (!address)
+				return 0;
+			NSMutableURLRequest* request = [NSMutableURLRequest requestWithURL:address
+				cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30];
+			[request setValue:@"AcroBato-scraper/1.0" forHTTPHeaderField:@"User-Agent"];
+			if (!body)
+				request.HTTPMethod = @"HEAD";
+			__block int status = 0;
+			__block NSData* received = nil;
+			dispatch_semaphore_t done = dispatch_semaphore_create(0);
+			[[NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData* data, NSURLResponse* r, NSError* e) {
+				if (!e && [r isKindOfClass:NSHTTPURLResponse.class])
+					status = (int)((NSHTTPURLResponse*)r).statusCode;
+				received = data;
+				dispatch_semaphore_signal(done);
+			}] resume];
+			dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+			if (status != 200)
+				step("web: " + std::to_string(status) + " from " + url);
+			if (body && received)
+				body->assign((const char*)received.bytes, received.length);
+			return status;
+		}
+	}
+
 	bool launchGame(const std::string& system, const std::string& emulator, const std::string& core,
 	                const std::string& path, std::string& error)
 	{

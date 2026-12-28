@@ -35,6 +35,11 @@ left. App Store apps don't count, and LiveContainer runs many apps in one slot (
 `livecontainer://livecontainer-launch?bundle-name=...&open-url=...`). Each app has its own private folder, so games
 sit in the emulator's folder. iOS doesn't return to AcroBato by itself after a game.
 
+## Artwork
+Linux asks the `acrobato-scrape` program; iOS apps can't start programs, so every search ended at once with "No games found".
+`packaging/ios/Scrape.h` does the libretro (default) and GameTDB (DS) part inside the app. SteamGridDB works as on Linux.
+Left out: LaunchBox, which also has descriptions, because it needs a 110 MB download turned into a database on the phone.
+
 ## LiveContainer (the expected setup)
 
 Most users will run AcroBato and the emulators inside LiveContainer, installed with SideStore. Read from

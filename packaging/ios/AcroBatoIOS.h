@@ -19,6 +19,7 @@ namespace AcroBatoIOS
 	bool inBackground();                  // iOS kills apps that draw while in the background
 	void waitForForeground();
 	std::string certificates();           // CA list for HTTPS
+	int fetch(const std::string& url, std::string* body); // HTTP status, 0 = no connection. Waits: not on the main thread
 
 	// Hands the game to an emulator. False + message if there is no way to try; if the
 	// emulator isn't installed, iOS says so later and a message is shown then.
