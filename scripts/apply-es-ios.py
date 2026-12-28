@@ -6,22 +6,28 @@ Applied after 0001-relocatable-paths, apply-es-branding.py and apply-es-fixes.py
   came out empty. Renamed.
 - VolumeControl: no-op on Apple (iOS apps can't set the system volume).
 - system() doesn't exist on iOS: stubbed to fail, so helper commands report an error.
-  popen()/fork() do compile but always fail there; ES already handles that. Starting games
-  needs a real replacement (RetroArch in the same process) and is NOT done here.
+  popen()/fork() do compile but always fail there; ES already handles that.
 - stat64 -> stat (already 64-bit on Apple), WEXITSTATUS on a temporary, two missing `typename`s,
   and Batocera's SDL_JoystickDevicePathById (Linux-only SDL patch).
+- Everything in the second half is inside #if ACROBATO_IOS (set by the iOS build only) and calls
+  packaging/ios/AcroBatoIOS.mm: folders and log, SDL's framebuffer, sharp picture, notch, touch
+  positions, no drawing in the background, controller mapping, HTTPS checks, quitting, and
+  starting games through links to other apps.
 Exact-text edits; fails loudly if upstream changed. Usage: apply-es-ios.py <es source dir>
 """
+import re
+import shutil
 import sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
+ios = Path(__file__).resolve().parent.parent / 'packaging/ios'
 
 
 def edit(rel, old, new, count=1):
     p = root / rel
     s = p.read_text()
-    if new in s:
+    if (new in s) if new else (old not in s):
         return  # already applied
     if s.count(old) != count:
         sys.exit(f'{rel}: expected {count} match(es) of {old[:60]!r}, found {s.count(old)}')
@@ -75,3 +81,175 @@ for f in ('es-core/src/utils/Platform.cpp', 'es-app/src/ApiSystem.cpp', 'es-app/
         i = s.index('\n', s.index('#include ')) + 1
         p.write_text(s[:i] + '#include "utils/IosCompat.h"\n' + s[i:])
         print(f'edited {f}')
+
+
+# ---- iPhone behaviour (ACROBATO_IOS) ----
+def add(rel, anchor, code, after=True):
+    """Put code in an #if ACROBATO_IOS block next to anchor (which must be there exactly once)."""
+    block = f'#if ACROBATO_IOS\n{code}#endif\n'
+    edit(rel, anchor, anchor + block if after else block + anchor)
+
+
+def swap(rel, old, new):
+    """Use new on iOS, old everywhere else. Whole lines."""
+    edit(rel, old, f'#if ACROBATO_IOS\n{new}#else\n{old}#endif\n')
+
+
+for f in ('AcroBatoIOS.h', 'AcroBatoIOS.mm'):
+    shutil.copy(ios / f, root / 'es-core/src/utils' / f)
+INC = '#include "utils/AcroBatoIOS.h"\n'
+
+# build: libraries come from packaging/ios/deps.cmake
+C = 'CMakeLists.txt'
+p = root / C
+s = p.read_text()
+if 'ACROBATO_IOS' not in s:
+    a = s.index('if(${GLSystem} MATCHES "Desktop OpenGL")\n    find_package(OpenGL REQUIRED)')
+    e = 'find_package(RapidJSON REQUIRED)\n'
+    b = s.index(e, a) + len(e)
+    s = s[:a] + 'if(ACROBATO_IOS)\n    include(${ACROBATO_IOS}/deps.cmake)\nelse()\n' + s[a:b] + 'endif()\n' + s[b:]
+    s, n = re.subn(r'\n            EGL\n            \$\{OPENGLES3_LIBRARIES\}', '\n            ${OPENGLES3_LIBRARIES}', s)
+    assert n == 1, 'EGL link line changed upstream'
+    p.write_text(s)
+    print(f'edited {C}')
+edit('es-core/CMakeLists.txt', 'if(${GLSystem} MATCHES "OpenGL ES 3.0")\n',
+     'if(ACROBATO_IOS)\n\tLIST(APPEND CORE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/utils/AcroBatoIOS.mm)\nendif()\n\n'
+     'if(${GLSystem} MATCHES "OpenGL ES 3.0")\n')
+# reading real CD drives: not on a phone, and doesn't compile there
+edit('external/libcheevos/CMakeLists.txt', '-DHAVE_CDROM ', '')
+for f in ('cdrom/cdrom.c', 'vfs/vfs_implementation_cdrom.c'):
+    edit('external/libcheevos/CMakeLists.txt', '\t${CMAKE_CURRENT_SOURCE_DIR}/libretro-common/src/%s\n' % f, '')
+
+# its old zlib files forget these; today's compilers stop on that
+edit('external/libcheevos/CMakeLists.txt', 'add_definitions("-DRC_DISABLE_LUA")\n',
+     'if(ACROBATO_IOS)\n\tset(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -include stdio.h -include stdlib.h -include string.h -include unistd.h")\nendif()\n'
+     'add_definitions("-DRC_DISABLE_LUA")\n')
+
+M = 'es-app/src/main.cpp'
+edit(M, '#include "AudioManager.h"\n', '#include "AudioManager.h"\n#if ACROBATO_IOS\n' + INC + '#endif\n')
+swap(M, """\tsignal(SIGFPE, signalHandler);
+\tsignal(SIGILL, signalHandler);
+\tsignal(SIGINT, signalHandler);
+\tsignal(SIGSEGV, signalHandler);
+""", "\t// no signal handlers: they would hide iOS's crash reports\n\tAcroBatoIOS::prepare();\n")
+for anchor, text in (('\tif (!window.init(true, false))\n', 'opening the window'),
+                     ('\tSystemScreenSaver screensaver(&window);\n', 'window open'),
+                     ('\tconst char* errorMsg = NULL;\n', 'loading systems'),
+                     ('\tViewController::get()->preload();\n', 'loading views'),
+                     ('\tInputManager::getInstance()->init();\n\tSDL_StopTextInput();\n', 'controllers'),
+                     ('\tthreadPool->wait();\n\tdelete threadPool;\n', 'theme loaded'),
+                     ('\tint lastTime = SDL_GetTicks();\n\tint ps_time = SDL_GetTicks();\n', 'READY: menus running')):
+    add(M, anchor, f'\tAcroBatoIOS::step("{text}");\n', after=False)
+add(M, '\t\tif (window.isSleeping())\n', """\t\tif (AcroBatoIOS::inBackground())
+\t\t{
+\t\t\tViewController::saveState(); // iOS may close the app any time from here
+\t\t\tLog::flush();
+\t\t\tAcroBatoIOS::waitForForeground();
+\t\t\tlastTime = SDL_GetTicks();
+\t\t}
+""", after=False)
+edit(M, 'event.window.event == SDL_WINDOWEVENT_RESIZED && Settings::getInstance()->getBool("Windowed"))\n',
+     'event.window.event == SDL_WINDOWEVENT_RESIZED && (ACROBATO_IOS || Settings::getInstance()->getBool("Windowed")))\n')
+edit(M, 'bool verifyHomeFolderExists()\n', '#ifndef ACROBATO_IOS\n#define ACROBATO_IOS 0\n#endif\n\nbool verifyHomeFolderExists()\n')
+swap(M, """\tLOG(LogInfo) << "EmulationStation cleanly shutting down.";
+
+\tLog::flush();
+
+\treturn 0;
+""", """\tLog::flush();
+\tAcroBatoIOS::step("quit");
+\t_Exit(0); // SDL keeps an iOS app open (black) after main() returns
+""")
+swap(M, """\t\t\t\t_("NO GAMES FOUND YET. PUT YOUR GAMES IN THE FOLDER OF EACH SYSTEM IN:") + "\\n" + roms + "\\n\\n" +
+\t\t\t\t_("EACH SYSTEM FOLDER HAS AN _info.txt FILE LISTING THE FILE TYPES AND BIOS FILES IT NEEDS. "
+\t\t\t\t  "RESTART ACROBATO AFTER ADDING GAMES."), _("OK"), nullptr));
+""", """\t\t\t\t_("NO GAMES FOUND YET. IN THE FILES APP, OPEN ACROBATO'S FOLDER AND PUT YOUR GAMES IN roms, IN THE FOLDER OF EACH SYSTEM.") + "\\n\\n" +
+\t\t\t\t_("RESTART ACROBATO AFTER ADDING GAMES."), _("OK"), nullptr));
+""")
+
+R = 'es-core/src/renderers/Renderer.cpp'
+edit(R, '#include "ImageIO.h"\n', '#include "ImageIO.h"\n#if ACROBATO_IOS\n' + INC + """#endif
+""")
+add(R, '\t\tif (Settings::getInstance()->getBool("Windowed"))\n\t\t{\n\t\t\twindowFlags |= SDL_WINDOW_RESIZABLE;\n',
+    '\t\twindowFlags |= SDL_WINDOW_ALLOW_HIGHDPI;\n', after=False)
+add(R, '\t\tcreateContext();\n\t\tsetIcon();\n', """\t\t{
+\t\t\tauto phone = AcroBatoIOS::screen(sdlWindow, true);
+\t\t\twindowWidth = phone.width;
+\t\t\twindowHeight = screenHeight = phone.height;
+\t\t\tscreenOffsetX = phone.left;
+\t\t\tscreenWidth = phone.width - phone.left - phone.right;
+\t\t}
+""", after=False)
+add(R, '\tbool onScreenSizeChanged(int width, int height)\n\t{\n', """\t\tauto phone = AcroBatoIOS::screen(sdlWindow, false); // pixels; the event has points
+\t\twidth = phone.width;
+\t\theight = phone.height;
+""")
+edit(R, '\t\tscreenOffsetY = Settings::getInstance()->getInt("ScreenOffsetY");\n',
+     '\t\tscreenOffsetY = Settings::getInstance()->getInt("ScreenOffsetY");\n#if ACROBATO_IOS\n'
+     '\t\tscreenOffsetX = phone.left;\n\t\tscreenWidth = width - phone.left - phone.right;\n#endif\n')
+
+# SDL draws to its own framebuffer on iOS; number 0 doesn't exist there
+G = 'es-core/src/renderers/Renderer_GLES30.cpp'
+p = root / G
+s = p.read_text()
+if 'acrobatoScreenFbo' not in s:
+    s, n = re.subn(r'glBindFramebuffer\((GL_\w+), 0\)', r'glBindFramebuffer(\1, acrobatoScreenFbo)', s)
+    assert n == 6, f'{n} uses of framebuffer 0, expected 6'
+    s = s.replace('const GLenum discardedAttachments[] = { GL_DEPTH, GL_STENCIL };',
+                  'const GLenum discardedAttachments[] = { (GLenum)(acrobatoScreenFbo ? GL_DEPTH_ATTACHMENT : GL_DEPTH), '
+                  '(GLenum)(acrobatoScreenFbo ? GL_STENCIL_ATTACHMENT : GL_STENCIL) };')
+    a = '#if defined(USE_OPENGLES_30)\n\t\tint contextMajor = 0;\n'
+    assert s.count(a) == 1
+    s = s.replace(a, '#if ACROBATO_IOS\n\t\t{\n\t\t\tGLint fbo = 0;\n\t\t\tglGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);\n'
+                     '\t\t\tacrobatoScreenFbo = (GLuint)fbo;\n\t\t}\n#endif\n\n' + a)
+    i = s.index('\n', s.rindex('#include ', 0, s.index('namespace Renderer'))) + 1
+    s = s[:i] + '\n// AcroBato: the screen\'s framebuffer. 0 except on iOS (see createContext)\nstatic GLuint acrobatoScreenFbo = 0;\n' + s[i:]
+    p.write_text(s)
+    print(f'edited {G}')
+
+I = 'es-core/src/InputManager.cpp'
+edit(I, '#if !BATOCERA\n\t\t\tstd::string mappingString;', '#if !BATOCERA || ACROBATO_IOS\n\t\t\tstd::string mappingString;')
+edit(I, '#include "utils/IosCompat.h"\n', '#include "utils/IosCompat.h"\n#if ACROBATO_IOS\n' + INC + '#endif\n')
+add(I, '\t\tif (!getGunManager()->isReplacingMouse())\n\t\t\tif (!window->processMouseButton(',
+    '\t\t{ int x = ev.button.x, y = ev.button.y; AcroBatoIOS::toPixels(x, y);\n'
+    '\t\t\tif (!window->processMouseButton(ev.button.button, ev.type == SDL_MOUSEBUTTONDOWN, x, y))\n'
+    '\t\t\t\twindow->input(getInputConfigByDevice(DEVICE_MOUSE), Input(DEVICE_MOUSE, TYPE_BUTTON, ev.button.button, ev.type == SDL_MOUSEBUTTONDOWN, false)); }\n'
+    '\t\treturn true;\n', after=False)
+add(I, '\tcase SDL_MOUSEMOTION:\n',
+    '\t\t{ int x = ev.motion.x, y = ev.motion.y; AcroBatoIOS::toPixels(x, y);\n'
+    '\t\twindow->processMouseMove(x, y, ev.motion.which == SDL_TOUCH_MOUSEID); }\n\t\treturn true;\n')
+
+# downloads: check the server's certificate (upstream turns that off)
+H = 'es-core/src/HttpReq.cpp'
+edit(H, '#include "HttpReq.h"\n', '#include "HttpReq.h"\n#if ACROBATO_IOS\n' + INC + '#endif\n')
+swap(H, '\tcurl_easy_setopt(mHandle, CURLOPT_SSL_VERIFYPEER, 0L);\n',
+     '\tcurl_easy_setopt(mHandle, CURLOPT_CAINFO, AcroBatoIOS::certificates().c_str());\n')
+
+# the log is written by another thread: on iOS write every line at once, so a crash loses nothing
+edit('es-core/src/Log.cpp', '            if (++mBatchCount % kFsyncEveryNBatches == 0)\n',
+     '            if (++mBatchCount % kFsyncEveryNBatches == 0 || ACROBATO_IOS)\n')
+edit('es-core/src/Log.cpp', 'LogLevel Log::mReportingLevel', '#ifndef ACROBATO_IOS\n#define ACROBATO_IOS 0\n#endif\n\nLogLevel Log::mReportingLevel')
+swap('es-core/src/Log.cpp', '        else if (level.empty())          lvl = LogError;\n',
+     '        else if (level.empty())          lvl = LogInfo;\n')
+
+# start games in another app (LiveContainer closes this one, so save first)
+F = 'es-app/src/FileData.cpp'
+edit(F, '#include "watchers/WatchersManager.h"\n', '#include "watchers/WatchersManager.h"\n#if ACROBATO_IOS\n' + INC +
+     '#include "views/ViewController.h"\n#endif\n')
+add(F, '\tstd::string command = getlaunchCommand(options);\n\tif (command.empty())\n\t\treturn false;\n\n\tAudioManager::getInstance()->deinit();\n',
+    """\t{
+\t\tint played = gameToUpdate->getMetadata().getInt(MetaDataId::PlayCount) + 1;
+\t\tgameToUpdate->setMetadata(MetaDataId::PlayCount, std::to_string(played));
+\t\tgameToUpdate->setMetadata(MetaDataId::LastPlayed, Utils::Time::DateTime(Utils::Time::now()));
+\t\tsaveToGamelistRecovery(gameToUpdate);
+\t\tViewController::saveState();
+\t\tLog::flush();
+\t\tstd::string error;
+\t\tif (!AcroBatoIOS::launchGame(system->getName(), getEmulator(), getCore(), getPath(), error))
+\t\t{
+\t\t\twindow->pushGui(new GuiMsgBox(window, error, _("OK"), nullptr, GuiMsgBoxIcon::ICON_ERROR));
+\t\t\treturn false;
+\t\t}
+\t\treturn true;
+\t}
+""", after=False)

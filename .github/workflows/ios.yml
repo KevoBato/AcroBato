@@ -1,0 +1,77 @@
+# AcroBato for iPhone: test on a simulated iPhone 11, and make the unsigned .ipa files.
+name: iPhone
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/magical-ramanujan-rk81a5]
+    paths: [packaging/ios/**, packaging/branding/**, packaging/theme/**, patches/emulationstation/**,
+            'scripts/*ios*', scripts/apply-es-*.py, scripts/prune-theme.py, .github/workflows/ios.yml]
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [simulator, device]
+    name: ${{ matrix.target }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      ACROBATO_WORK: ${{ github.workspace }}/build/ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Xcode 26
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/ios/vcpkg
+            build/ios/theme
+          key: ios-libs-${{ matrix.target }}-${{ hashFiles('packaging/ios/triplets/*', 'scripts/build-ios.sh') }}
+          restore-keys: ios-libs-${{ matrix.target }}-
+      - name: Build
+        run: |
+          mkdir -p out/ios
+          for what in probe acrobato; do
+            echo "::group::$what"
+            # the first errors become annotations, which show on the run's page
+            if ! scripts/build-ios.sh ${{ matrix.target }} $what > out/ios/build-$what.log 2>&1; then
+              echo "::endgroup::"
+              tail -n 150 out/ios/build-$what.log
+              msg="$(grep -E 'error:|Error|FAILED:|undefined|duplicate symbol|referenced from' out/ios/build-$what.log | cut -c1-300 | head -40)"
+              msg="$msg"$'\n---\n'"$(tail -n 25 out/ios/build-$what.log | cut -c1-300)"
+              msg="${msg//'%'/%25}"; echo "::error title=build $what::${msg//$'\n'/%0A}"
+              failed=1
+            else tail -n 5 out/ios/build-$what.log; echo "::endgroup::"; fi
+          done
+          exit ${failed:-0}
+      - name: Run on a simulated iPhone 11
+        if: ${{ !cancelled() && matrix.target == 'simulator' }}
+        run: |
+          mkdir -p seed/roms/{nes,snes,psp}
+          for g in nes/Test_One.nes nes/Test_Two.nes snes/Test.sfc psp/Test.iso; do head -c 40976 /dev/zero > "seed/roms/$g"; done
+          run() {
+            [ -d "$1" ] || return 0
+            result=notice
+            scripts/test-ios-simulator.sh "$@" || { failed=1; result=error; }
+            msg="$(cut -c1-300 "out/ios/$3.log" | head -c 30000)"; msg="${msg//'%'/%25}"
+            echo "::$result title=$3::${msg//$'\n'/%0A}"
+          }
+          run out/ios/AcroBatoTest.app io.github.kevobato.acrobato.test sim-probe
+          run out/ios/AcroBato.app io.github.kevobato.acrobato sim-empty
+          run out/ios/AcroBato.app io.github.kevobato.acrobato sim-games seed
+          exit ${failed:-0}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: iphone-${{ matrix.target }}
+          path: |
+            out/ios/*.ipa
+            out/ios/*.png
+            out/ios/*.log
