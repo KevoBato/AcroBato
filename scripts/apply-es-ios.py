@@ -397,12 +397,9 @@ edit(A, '(unsigned long long) (fiData.f_bsize)', '(unsigned long long) (fiData.f
 
 P = 'es-core/src/utils/Platform.cpp'
 edit(P, 'ifName.find("eth") != std::string::npos', 'ifName.find("eth") != std::string::npos || ifName.find("pdp_ip") != std::string::npos /* iPhone: mobile data */', 2)
-edit(P, '#include "utils/IosCompat.h"\n', '#include "utils/IosCompat.h"\n#include <SDL_power.h>\n')
-add(P, '\t\t\tstatic std::string batteryStatusPath;\n', """\t\t\tint percent = -1;
-\t\t\tauto power = SDL_GetPowerInfo(nullptr, &percent);
-\t\t\tret.hasBattery = percent >= 0;
-\t\t\tret.isCharging = power == SDL_POWERSTATE_CHARGING || power == SDL_POWERSTATE_CHARGED;
-\t\t\tret.level = percent < 0 ? 0 : percent;
+edit(P, '#include "utils/IosCompat.h"\n', '#include "utils/IosCompat.h"\n#if ACROBATO_IOS\n' + INC + '#endif\n')
+add(P, '\t\t\tstatic std::string batteryStatusPath;\n', """\t\t\tret.level = AcroBatoIOS::battery(ret.isCharging);
+\t\t\tret.hasBattery = ret.level >= 0;
 \t\t\treturn ret;
 """, after=False)
 

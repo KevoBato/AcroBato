@@ -18,6 +18,7 @@ namespace AcroBatoIOS
 	void toPixels(int& x, int& y);        // touch position (points) -> position in the menus (pixels)
 	bool inBackground();                  // iOS kills apps that draw while in the background
 	void waitForForeground();
+	int battery(bool& charging);          // percent, -1 = unknown
 	std::string certificates();           // CA list for HTTPS
 	int fetch(const std::string& url, std::string* body); // HTTP status, 0 = no connection. Waits: not on the main thread
 

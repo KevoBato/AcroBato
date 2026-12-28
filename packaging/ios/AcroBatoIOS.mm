@@ -260,6 +260,28 @@ namespace AcroBatoIOS
 			(size_t)(os_proc_available_memory() >> 20), text.c_str());
 	}
 
+	// Kept up to date by iOS (prepare). SDL_GetPowerInfo won't do: it stops the tracking after 3 seconds without a
+	// question, and the first answer after that is always "unknown"
+	static std::atomic<int> batteryPercent{-1};
+	static std::atomic<bool> batteryCharging{false};
+
+	static void readBattery()
+	{
+		UIDevice* device = UIDevice.currentDevice;
+		float level = device.batteryLevel;
+		int percent = level < 0 ? -1 : (int)(level * 100 + 0.5f);
+		if (batteryPercent < 0 && percent >= 0)
+			step("battery: " + std::to_string(percent) + "%");
+		batteryPercent = percent;
+		batteryCharging = device.batteryState == UIDeviceBatteryStateCharging || device.batteryState == UIDeviceBatteryStateFull;
+	}
+
+	int battery(bool& charging)
+	{
+		charging = batteryCharging;
+		return batteryPercent;
+	}
+
 	void prepare()
 	{
 		@autoreleasepool
@@ -303,6 +325,13 @@ namespace AcroBatoIOS
 			setenv("ES_USERDATA", docs.fileSystemRepresentation, 1);
 			setenv("ES_SHARE", share.fileSystemRepresentation, 1);
 			chdir(docs.fileSystemRepresentation);
+
+			UIDevice.currentDevice.batteryMonitoringEnabled = YES;
+			for (NSString* name in @[UIDeviceBatteryLevelDidChangeNotification, UIDeviceBatteryStateDidChangeNotification,
+			                         UIApplicationDidBecomeActiveNotification])
+				[NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
+					usingBlock:^(NSNotification*) { readBattery(); }];
+			readBattery();
 
 			SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 			SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0"); // else tilting the phone moves the menus
