@@ -15,6 +15,7 @@
 @interface NSObject (AcroBatoLiveContainer)
 + (NSURL*)appGroupPath;
 + (NSString*)lcAppUrlScheme;
++ (void)setWebPageUrlForNextLaunch:(NSString*)url;
 @end
 
 namespace
@@ -98,6 +99,88 @@ namespace
 		NSCharacterSet* ok = [NSCharacterSet characterSetWithCharactersInString:
 			@"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~/"];
 		return [s stringByAddingPercentEncodingWithAllowedCharacters:ok];
+	}
+
+	NSArray<NSDictionary*>* catalog(NSString* key)
+	{
+		NSData* data = [NSData dataWithContentsOfFile:[NSBundle.mainBundle.bundlePath
+			stringByAppendingPathComponent:@"share/emulators-ios.json"]];
+		NSDictionary* all = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+		return all[key];
+	}
+
+	id getJson(NSString* address, NSString** error)
+	{
+		NSMutableURLRequest* request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:address]
+			cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:20];
+		[request setValue:@"AcroBato" forHTTPHeaderField:@"User-Agent"]; // GitHub refuses requests without one
+		__block id result = nil;
+		__block NSString* problem = nil;
+		dispatch_semaphore_t done = dispatch_semaphore_create(0);
+		[[NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData* data, NSURLResponse* r, NSError* e) {
+			NSInteger code = [r isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse*)r).statusCode : 0;
+			if (e)
+				problem = e.localizedDescription;
+			else if (code == 403 || code == 429)
+				problem = @"GitHub allows 60 lookups an hour. Try again later.";
+			else if (code != 200)
+				problem = [NSString stringWithFormat:@"GitHub answered with error %ld.", (long)code];
+			else
+				result = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+			dispatch_semaphore_signal(done);
+		}] resume];
+		dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+		*error = problem;
+		return result;
+	}
+
+	// Link to the newest .ipa of an entry
+	NSString* findIpa(NSDictionary* source, NSString** error)
+	{
+		if ([source[@"type"] isEqual:@"url"])
+			return source[@"url"];
+		NSString* wanted = source[@"release"] ?: @"latest";
+		bool recent = [wanted isEqual:@"recent"]; // newest first, test versions included
+		id found = getJson([NSString stringWithFormat:@"https://api.github.com/repos/%@/releases%@", source[@"repo"],
+			recent ? @"?per_page=15" : [@"/" stringByAppendingString:wanted]], error);
+		NSArray* releases = [found isKindOfClass:NSArray.class] ? found : found ? @[found] : @[];
+		NSRegularExpression* name = [NSRegularExpression regularExpressionWithPattern:source[@"asset"] options:0 error:nil];
+		for (NSDictionary* release in releases)
+			for (NSDictionary* asset in release[@"assets"])
+			{
+				NSString* file = asset[@"name"];
+				NSString* link = asset[@"browser_download_url"];
+				if ([name firstMatchInString:file options:0 range:NSMakeRange(0, file.length)] && [link hasPrefix:@"https://"])
+					return link;
+			}
+		if (!*error)
+			*error = @"No iPhone version was found in the project's releases.";
+		return nil;
+	}
+
+	// LiveContainer's own link name (a second copy of it has another one)
+	NSString* liveContainerScheme()
+	{
+		NSString* name = nil;
+		if ([NSUserDefaults respondsToSelector:@selector(lcAppUrlScheme)])
+			name = [(id)NSUserDefaults.class lcAppUrlScheme];
+		return name.length ? name : @"livecontainer";
+	}
+
+	// LiveContainer installs only from its own screen. It opens a saved address when it starts, and an
+	// itms-services one (Apple's format for "install this .ipa") starts a download. LiveContainer 3.7+.
+	bool leaveInstallForLiveContainer(NSString* ipa)
+	{
+		Class shared = NSClassFromString(@"LCSharedUtils");
+		if (![shared respondsToSelector:@selector(setWebPageUrlForNextLaunch:)])
+			return false;
+		NSURL* file = [NSURL fileURLWithPath:[documents() stringByAppendingPathComponent:@"system/install.plist"]];
+		NSDictionary* manifest = @{ @"items": @[ @{ @"assets": @[ @{ @"kind": @"software-package", @"url": ipa } ] } ] };
+		if (![manifest writeToURL:file error:nil])
+			return false;
+		[shared setWebPageUrlForNextLaunch:[@"itms-services://?action=download-manifest&url="
+			stringByAppendingString:escape(file.absoluteString)]];
+		return true;
 	}
 
 	// Folder name of an app inside LiveContainer (its links use that name), or nil
@@ -279,12 +362,11 @@ namespace AcroBatoIOS
 					error = std::string(app.UTF8String) + " is not installed in LiveContainer.";
 					return false;
 				}
-				NSString* scheme = [NSUserDefaults respondsToSelector:@selector(lcAppUrlScheme)]
-					? [(id)NSUserDefaults.class lcAppUrlScheme] : nil;
+				NSString* scheme = liveContainerScheme();
 				NSString* packed = [[link dataUsingEncoding:NSUTF8StringEncoding] base64EncodedStringWithOptions:0];
 				NSCharacterSet* ok = NSCharacterSet.alphanumericCharacterSet; // base64 has + / =
 				link = [NSString stringWithFormat:@"%@://livecontainer-launch?bundle-name=%@&open-url=%@",
-					scheme.length ? scheme : @"livecontainer", escape(folder),
+					scheme, escape(folder),
 					[packed stringByAddingPercentEncodingWithAllowedCharacters:ok]];
 			}
 			else if (emulator == "libretro")
@@ -304,6 +386,75 @@ namespace AcroBatoIOS
 					message([app stringByAppendingString:@" did not open"],
 						[NSString stringWithFormat:@"Is %@ installed?", app]);
 			}];
+			return true;
+		}
+	}
+
+	std::vector<App> apps()
+	{
+		std::vector<App> list;
+		@autoreleasepool
+		{
+			for (NSDictionary* e in catalog(@"emulators"))
+			{
+				NSString* repo = e[@"source"][@"repo"];
+				NSString* page = repo ? [@"https://github.com/" stringByAppendingString:repo] : e[@"source"][@"url"];
+				bool installed = inLiveContainer() && e[@"app"] && findInLiveContainer(e[@"app"]);
+				list.push_back({ [e[@"id"] UTF8String], [e[@"name"] UTF8String], [e[@"group"] UTF8String],
+					[e[@"description"] UTF8String], page.UTF8String, installed });
+			}
+		}
+		return list;
+	}
+
+	bool installApp(const std::string& id, std::string& result)
+	{
+		@autoreleasepool
+		{
+			NSDictionary* app = nil;
+			for (NSDictionary* e in catalog(@"emulators"))
+				if ([e[@"id"] isEqual:@(id.c_str())])
+					app = e;
+			NSString* error = nil;
+			NSString* ipa = app ? findIpa(app[@"source"], &error) : nil;
+			if (!ipa)
+			{
+				result = (error ?: @"Not in the list.").UTF8String;
+				step("install " + id + ": " + result);
+				return false;
+			}
+			step("install " + id + ": " + ipa.UTF8String);
+			NSString* name = app[@"name"];
+			bool lc = inLiveContainer();
+			dispatch_async(dispatch_get_main_queue(), ^{
+				if (!lc)
+				{
+					for (NSDictionary* i in catalog(@"installers"))
+					{
+						if (![UIApplication.sharedApplication canOpenURL:[NSURL URLWithString:[i[@"scheme"] stringByAppendingString:@"://"]]])
+							continue;
+						NSString* link = [i[@"install"] stringByReplacingOccurrencesOfString:@"{url}" withString:escape(ipa)];
+						[UIApplication.sharedApplication openURL:[NSURL URLWithString:link] options:@{} completionHandler:nil];
+						return;
+					}
+					UIPasteboard.generalPasteboard.URL = [NSURL URLWithString:ipa];
+					message(name, @"LiveContainer, SideStore or AltStore wasn't found. The download link is copied: paste it into your installer.");
+					return;
+				}
+				UIPasteboard.generalPasteboard.string = ipa; // in case the automatic way fails
+				UIAlertController* ask = [UIAlertController alertControllerWithTitle:[@"Install " stringByAppendingString:name]
+					message:@"LiveContainer will open and download it. If nothing starts: tap +, choose Install from URL, and paste. The link is already copied."
+					preferredStyle:UIAlertControllerStyleAlert];
+				[ask addAction:[UIAlertAction actionWithTitle:@"Later" style:UIAlertActionStyleCancel handler:nil]];
+				[ask addAction:[UIAlertAction actionWithTitle:@"Open LiveContainer" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+					step(leaveInstallForLiveContainer(ipa) ? "install: left for LiveContainer" : "install: by hand (old LiveContainer)");
+					NSString* scheme = liveContainerScheme();
+					[UIApplication.sharedApplication openURL:[NSURL URLWithString:[scheme
+						stringByAppendingString:@"://livecontainer-launch?bundle-name=ui"]] options:@{} completionHandler:nil];
+				}]];
+				[topController() presentViewController:ask animated:YES completion:nil];
+			});
+			result = std::string(name.UTF8String) + ": ready to install";
 			return true;
 		}
 	}

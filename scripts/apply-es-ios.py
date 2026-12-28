@@ -253,3 +253,30 @@ add(F, '\tstd::string command = getlaunchCommand(options);\n\tif (command.empty(
 \t\treturn true;
 \t}
 """, after=False)
+
+# Content Downloader: the iPhone list, and links instead of Linux packages
+A = 'es-app/src/ApiSystem.cpp'
+edit(A, '#include "ApiSystem.h"\n', '#include "ApiSystem.h"\n#if ACROBATO_IOS\n' + INC + '#endif\n')
+add(A, '\tcase ApiSystem::BATOCERASTORE:\n', '\t\treturn true;\n')
+add(A, '\tauto res = executeEnumerationScript("batocera-store list");\n', """\tfor (auto& app : AcroBatoIOS::apps())
+\t{
+\t\tPacmanPackage package;
+\t\tpackage.name = app.id;
+\t\tpackage.repository = "acrobato";
+\t\tpackage.group = app.group;
+\t\tpackage.description = app.name + ": " + app.description;
+\t\tpackage.url = app.url;
+\t\tpackage.status = app.installed ? "installed" : "";
+\t\tpackages.push_back(package);
+\t}
+\treturn packages;
+""", after=False)
+add(A, '\treturn executeScript("batocera-store install \\"" + name + "\\"", func);\n', """\tstd::string message;
+\tbool ready = AcroBatoIOS::installApp(name, message);
+\treturn { message, ready ? 0 : 1 };
+""", after=False)
+add(A, '\treturn executeScript("batocera-store remove \\"" + name + "\\"", func);\n',
+    '\treturn { "REMOVE IT IN LIVECONTAINER OR ON THE HOME SCREEN", 1 };\n', after=False)
+swap('es-app/src/ContentInstaller.cpp',
+     '\t\t\t\tmWindow->displayNotificationMessage(ICONINDEX + data.second + " : " + _("PACKAGE INSTALLED SUCCESSFULLY"));\n',
+     '\t\t\t\tmWindow->displayNotificationMessage(ICONINDEX + updateStatus.first);\n')

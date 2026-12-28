@@ -102,7 +102,15 @@ int main(int, char**)
 	button(row, @"NES game", ^{ NSString* g = first(nes); g ? play("libretro", "fceumm", g) : line(@"Put a .nes file in roms/nes first"); });
 	button(row, @"PSP game", ^{ NSString* g = first(psp); g ? play("ppsspp", "ppsspp", g) : line(@"Put a .iso file in roms/psp first"); });
 	button(row, @"RetroArch", ^{ go(@"retroarch://start"); });
-	button(row, @"LC screen", ^{ go(@"livecontainer://livecontainer-launch?bundle-name=ui"); });
+	button(row, @"Get PPSSPP", ^{
+		line(@"asking GitHub for the newest PPSSPP...");
+		dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+			std::string text;
+			AcroBatoIOS::installApp("ppsspp", text);
+			NSString* shown = @(text.c_str());
+			dispatch_async(dispatch_get_main_queue(), ^{ line(shown); });
+		});
+	});
 	AcroBatoIOS::step("READY: test app running");
 
 	int x = -1, y = -1;

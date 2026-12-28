@@ -83,6 +83,8 @@ PY
 fi
 
 # ---- the app
+mkdir -p "$APP/share"
+cp "$HERE/packaging/store/emulators-ios.json" "$APP/share/emulators-ios.json"
 sed -e "s|@NAME@|$NAME|g; s|@EXE@|$EXE|g; s|@ID@|$ID|g; s|@SCHEME@|$SCHEME|g; s|@VERSION@|$VERSION|g" \
     -e "s|@BUILD@|${GITHUB_RUN_NUMBER:-1}|g; s|@PLATFORM@|$PLATFORM|g; s|@SDKVERSION@|$(xcrun --sdk $SDK --show-sdk-version)|g; s|@SDK@|$SDK|g" \
     "$IOS/Info.plist" > "$APP/Info.plist"

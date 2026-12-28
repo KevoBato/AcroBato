@@ -2,6 +2,7 @@
 // AcroBato on iPhone: start-up, screen, background handling and starting games through links.
 // Used only when ACROBATO_IOS is defined (scripts/apply-es-ios.py); see docs/ios.md.
 #include <string>
+#include <vector>
 
 struct SDL_Window;
 
@@ -22,4 +23,11 @@ namespace AcroBatoIOS
 	// emulator isn't installed, iOS says so later and a message is shown then.
 	bool launchGame(const std::string& system, const std::string& emulator, const std::string& core,
 	                const std::string& path, std::string& error);
+
+	// Content Downloader: the apps in share/emulators-ios.json
+	struct App { std::string id, name, group, description, url; bool installed; };
+	std::vector<App> apps();
+	// Finds the app's newest .ipa on its own GitHub and hands the link to LiveContainer, SideStore
+	// or AltStore. Slow (network): not on the main thread. Returns a message for the user.
+	bool installApp(const std::string& id, std::string& message);
 }

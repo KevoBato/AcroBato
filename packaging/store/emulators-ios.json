@@ -22,7 +22,7 @@
   ],
   "emulators": [
     {
-      "id": "retroarch",
+      "id": "retroarch", "app": "RetroArch",
       "name": "RetroArch",
       "group": "EMULATORS",
       "description": "Most retro systems, with its own cores",
@@ -36,7 +36,7 @@
       "library": "retroarch://library?scheme=acrobato"
     },
     {
-      "id": "ppsspp",
+      "id": "ppsspp", "app": "PPSSPP",
       "name": "PPSSPP",
       "group": "EMULATORS",
       "description": "PSP emulator",
@@ -47,7 +47,7 @@
         "asset": "^PPSSPP-iOS-v.*\\.ipa$"
       },
       "scheme": "ppsspp",
-      "launch": "ppsspp://?path={path}",
+      "launch": "ppsspp://open?path={path}",
       "library": "ppsspp://gameInfo?scheme=acrobato",
       "systems": [
         "psp"
