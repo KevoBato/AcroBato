@@ -49,13 +49,10 @@ LiveContainer's source (27 Dec 2026); not tried on a phone yet.
   LiveContainer closes AcroBato and restarts as the emulator. It asks first, unless its
   "switch app without asking" setting is on. AcroBato must save its place in the menus before launching.
 - **Returning.** Reopening LiveContainer and picking AcroBato, or a Home Screen shortcut to AcroBato.
-- **Installing: the hard part.** `livecontainer://install?url=...` only works on LiveContainer's own screen. While
-  AcroBato runs inside, LiveContainer answers "restart LiveContainer to install apps". Options, best first:
-  1. A small change to LiveContainer: remember the link, restart, install. Needs their agreement.
-  2. AcroBato running in LiveContainer's multitask mode, where its own screen stays alive to take the link.
-     Costs memory; untested.
-  3. AcroBato copies the link and switches to LiveContainer (`bundle-name=ui`); the user pastes it.
-     Works without anyone's help, so build this first.
+- **Installing.** `livecontainer://install?url=...` only works on LiveContainer's own screen. AcroBato leaves the install for
+  LiveContainer's next start (its "open this page" memory, with an `itms-services` address; 3.7.0+), then switches to it. The
+  link is also copied, for "+", "Install from URL", paste.
+- **Version.** 3.8.0 or newer: older ones can lose the link that starts a game.
 - **JIT** is switched on per app in LiveContainer, not by AcroBato.
 
 AcroBato detects LiveContainer by `LC_HOME_PATH` and uses the plain links otherwise.
@@ -72,13 +69,9 @@ all 200 source files in the build compile. Order: the Batocera patches in `build
 
 ## Next
 
-1. **ES on the phone.** Build SDL2, SDL2_mixer, FreeType, FreeImage and curl for iOS, link ES, add the
-   theme and paths, and produce an unsigned `.ipa` on a GitHub Actions macOS runner (no Mac needed).
-   Video previews (libVLC) off at first. *Test: menus appear and a controller works.*
-2. **Content Downloader.** A C++ version of the store backend (the Linux one is Python, started as a separate
-   program). *Test: install PPSSPP from AcroBato into LiveContainer.*
-3. **Launching** through links, RetroArch and PPSSPP first. *Test: start a game from AcroBato in each.*
-4. **Touch menus**, game list import, more emulators.
+The app, the Content Downloader and starting games are written; `.github/workflows/ios.yml` builds and tests them
+(`scripts/build-ios.sh`, `scripts/test-ios-simulator.sh`). Then, on the phone: the test app, AcroBato's menus, installing PPSSPP,
+starting a game. After that: touch controls, shared BIOS and saves, video previews. Risks and fixes: `ios-first-build.md`.
 
 ## Installing on the test phone
 

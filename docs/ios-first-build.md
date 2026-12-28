@@ -13,24 +13,29 @@ Target: iPhone 11 (A13, 4 GB), iOS 26, inside LiveContainer. Checked 28 Dec 2026
 - A Ren'Py app (SDL2 + OpenGL ES) crash in LiveContainer was fixed (issue 272); a native game port runs on
   an iPhone 11 installed through LiveContainer (bep1s69/nfsmw-ios issue 10).
 
-## Fix before the first build
-| Problem | Fix |
+## Built in (what the first build already handles)
+All of it is in `packaging/ios/AcroBatoIOS.mm` and the iOS half of `scripts/apply-es-ios.py`; the Linux build doesn't use it.
+
+| Problem | What was done |
 |---|---|
-| ES binds framebuffer 0; on iOS SDL draws to its own one, so the screen stays black | Read `GL_FRAMEBUFFER_BINDING` right after creating the context; use it wherever the GLES30 renderer binds 0 (`swapBuffers()` does so every frame). There, `glInvalidateFramebuffer` must then name `GL_DEPTH_ATTACHMENT` / `GL_STENCIL_ATTACHMENT`. Anti-aliasing off |
-| Apps built with the iOS 27 SDK crash at launch without scenes, which SDL2 lacks | Build with Xcode 26.x on the `macos-26` runner. Later: port newtonia's SDL2 scene patch or move to SDL3 |
-| FreeImage is not in vcpkg; 20 files fail | `PNG_ARM_NEON_OPT=0`, `<fp.h>` to `<math.h>` in pngpriv.h, include `<unistd.h>`, declare `_byteswap_ulong`; leave out `b44ExpLogTable.cpp` (has its own `main`) |
-| libcheevos `HAVE_CDROM` does not compile | Drop it and the two cdrom files on iOS |
-| ES needs `ES_USERDATA` / `ES_SHARE` and a writable folder, else it exits at once | Set both at the top of `main()`: Documents and the app bundle. Work them out on every start |
-| Window size read before rotation (414x896 instead of 896x414) | Landscape only in Info.plist, `SDL_HINT_ORIENTATIONS`, re-read the size after creating the window. In LiveContainer also set the per-app orientation lock |
-| Drawing in the background makes iOS kill the app | Stop drawing on `SDL_APP_WILLENTERBACKGROUND` (event filter), resume on `DIDENTERFOREGROUND` |
-| VLC | Stub the video player; later MobileVLCKit or AVPlayer |
-| The full theme adds roughly 250 MB | Trim it (`prune-theme.py`) |
-| Failures are invisible | Log each startup step to `Documents/acrobato.log`; ES's signal handler hides crash reports, so disable it on iOS |
+| ES draws to framebuffer 0, which doesn't exist on iOS (black screen) | It asks which one SDL made and uses that everywhere |
+| Apps built with the iOS 27 SDK crash at launch with SDL2 | Built with Xcode 26 on `macos-26` |
+| Screen size read before the phone has turned | Landscape only, waits for the turn, handles later changes |
+| Blurry picture, menus under the notch | Full resolution, menus kept clear of the notch, touches converted to match |
+| iOS kills apps that draw in the background | Drawing stops; the menu position is saved first |
+| Failures leave no trace | `Documents/acrobato.log`: every start-up step, free memory, crash reason. The run before is `acrobato.old.log` |
+| Paths change after updates and re-signing | Worked out at every start, never stored |
+| Controllers were only set up for Batocera's own SDL | SDL's own controller list is used |
+| ES never checked HTTPS certificates | Checked on iOS, with a bundled certificate list. **Linux still doesn't check: see below** |
+| Quitting left a black app open | The app really closes |
+| FreeImage, libcheevos and VLC don't build for iOS | Patched, trimmed and stubbed (no video previews yet) |
+| 231 systems, many with no iPhone emulator | 98 kept, with iOS core names (`packaging/ios/make-systems.py`); theme 85 MB instead of 334 MB |
+| Content Downloader runs Linux scripts | It finds each project's newest `.ipa` on GitHub. In LiveContainer 3.7+ the install starts when LiveContainer opens; the link is also copied as a backup. Otherwise it goes to SideStore or AltStore |
 
 ## Order of tests (each one isolates a cause)
 1. **CI, simulator:** build, start, screenshot, save the log. No phone needed.
 2. **CI, device:** same code as an unsigned `.ipa`, plus a tiny **probe** `.ipa` (SDL2 + GLES3: coloured screen, touch
-   dot, writes a file, lists LiveContainer's folders, buttons for the launch and install links).
+   dot, writes a file, lists LiveContainer's folders, buttons to start a game and to install PPSSPP).
 3. **Phone:** probe in LiveContainer, then AcroBato.
 
 | Result | Likely cause | Next step | If that fails |
@@ -40,8 +45,59 @@ Target: iPhone 11 (A13, 4 GB), iOS 26, inside LiveContainer. Checked 28 Dec 2026
 | Black screen, log keeps going | Another framebuffer or GL error | Clear to a colour each frame, log `glGetError` | GLES2 renderer (`-DGLES2=ON`), then ANGLE (OpenGL on Metal) |
 | Picture sideways, cropped or tiny | Size or rotation | Re-read drawable size on resize events | Fixed landscape size for iPhone 11 |
 | Closes after a while | Memory (about 2 GB per app) | Lower ES's texture limit, trim theme | Lighter theme |
-| Blurry | Drawn at 896x414 | Allow high DPI, scale touch positions | Keep it; cosmetic |
+| Slow menus | Full resolution is 1792x828 | Draw at half size | Lighter theme |
 | Works in simulator only | Signing, memory or LiveContainer | Compare the two logs | Test through SideStore |
+
+## Five steps ahead
+Each step only matters once the one before it works. "Plan B" is ready to do, not just an idea.
+
+**1. AcroBato opens and shows its menus**
+- Most likely trouble: black screen or closing at once. The log's last line names the step.
+- Plan B: OpenGL ES 2 renderer, then ANGLE. For memory: lower ES's texture limit (`MaxVRAM`), then smaller theme pictures.
+
+**2. Moving around by touch**
+- Expected: taps work, but there is no "back" gesture; the button hints at the bottom can be tapped, and may be too small.
+- Plan: on-screen buttons for back and menu, a swipe from the edge for back, swipes to scroll. A controller works around all of it.
+- If a controller isn't seen in LiveContainer: turn its Bluetooth access on in iOS Settings; test the same app through SideStore to see whose fault it is.
+
+**3. Installing emulators from the Content Downloader**
+- LiveContainer older than 3.7 can't start the install by itself: paste the copied link.
+- GitHub allows 60 lookups an hour per address. If people hit that: keep the last answer for an hour.
+- Projects rename their files. If an entry breaks, only `emulators-ios.json` changes. Later: fetch that list from
+  AcroBato's repository so a fix needs no new app.
+- RetroArch comes from its nightly build server, not GitHub (it publishes no `.ipa` there). Big download: use Wi-Fi.
+
+**4. Starting a game**
+- **LiveContainer 3.8.0 or newer (or its nightly) is needed**: older ones lose the link when an app is started fresh (their issue 1339).
+- LiveContainer asks before switching apps unless "switch app without asking" is on. Tell users once.
+- RetroArch opens but no game: its log says which path or core it was given. Plan B is `retroarch://game/<file name>`
+  after RetroArch has scanned the folder.
+- PPSSPP rewrites paths it is given; read in its code, the result inside LiveContainer is the same path, so it should work. As a
+  separate app it can't read AcroBato's games, and AcroBato says so.
+- A game that needs a BIOS: RetroArch looks in its own `system` folder. Plan: AcroBato copies or links `bios/` there.
+- LiveContainer apps kept in its private folder and in its shared folder have different paths; both are searched.
+
+**5. Coming back, saves and updates**
+- Returning means opening AcroBato again; it reopens where it was. Plan: a Home Screen shortcut, and ask LiveContainer
+  about a "previous app" link.
+- Saves live in each emulator's folder, so deleting an app inside LiveContainer deletes them. Plan: one shared `saves/` folder.
+- Free Apple IDs need a refresh every 7 days. SideStore does it on Wi-Fi; if it lapses nothing is lost.
+- AcroBato updates: add AcroBato itself to the Content Downloader list once releases exist.
+- iOS 27: LiveContainer supports it, but SDL2 needs a patch before we can build with that SDK (newtonia's scene patch, or SDL3).
+
+## Found along the way (not only iPhone)
+- **ES switches off HTTPS certificate checks for all its downloads, on Linux too** (`HttpReq.cpp`). Someone on the same network
+  could swap a download. Fixed for iOS only; the Linux fix needs a certificate path that works on every distribution, so test it there first.
+- Upstream ES keeps errors only and writes them late, so a crash can lose the lines that matter. iOS writes every line at once.
+- ES uses fixed `/tmp` files (`/tmp/game.xml`, launch errors). Harmless on iPhone, but two copies on Linux would share them.
+
+## Useful projects
+- [PPSSPP](https://github.com/hrydgard/ppsspp): can send its game list to another app (`ppsspp://gameInfo?scheme=`).
+- [MaskPad](https://github.com/chrissotraidis/maskpad): game port built on GitHub's free Macs; touch controls that move and
+  resize, and stay clear of the notch. Its notes on finding the app's folder inside LiveContainer match ours.
+- [nfsmw-ios](https://github.com/bep1s69/nfsmw-ios): button hints that can be tapped, controls that hide when a controller connects.
+- [LiveContainer issue 1833](https://github.com/LiveContainer/LiveContainer/issues/1833) (open, 28 Dec 2026): asks for a proper way for
+  add-ons to install an `.ipa`. It would replace our workaround, so follow it.
 
 ## Unknown until tested on the phone
 - RetroArch and PPSSPP inside LiveContainer, and whether `open-url` starts a game in them.
@@ -49,5 +105,5 @@ Target: iPhone 11 (A13, 4 GB), iOS 26, inside LiveContainer. Checked 28 Dec 2026
 - Emulators reading games from AcroBato's folder by full path.
 - JIT inside LiveContainer on iOS 26. RewindBox says LiveContainer is unsupported for its built-in emulators.
 - Controllers inside LiveContainer.
-- Whether LiveContainer's developers would accept "remember the install link and restart".
+- Whether the automatic install works on the phone (it uses LiveContainer's own functions, read in its source).
 - iOS 27 on this phone: LiveContainer has special handling for it, so stay on iOS 26 while testing.
