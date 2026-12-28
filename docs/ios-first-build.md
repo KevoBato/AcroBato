@@ -16,7 +16,7 @@ Target: iPhone 11 (A13, 4 GB), iOS 26, inside LiveContainer. Checked 28 Dec 2026
 ## Fix before the first build
 | Problem | Fix |
 |---|---|
-| ES binds framebuffer 0; on iOS SDL draws to its own one, so the screen stays black | Read `GL_FRAMEBUFFER_BINDING` right after creating the context; use it wherever the GLES30 renderer binds 0. Anti-aliasing off |
+| ES binds framebuffer 0; on iOS SDL draws to its own one, so the screen stays black | Read `GL_FRAMEBUFFER_BINDING` right after creating the context; use it wherever the GLES30 renderer binds 0 (`swapBuffers()` does so every frame). There, `glInvalidateFramebuffer` must then name `GL_DEPTH_ATTACHMENT` / `GL_STENCIL_ATTACHMENT`. Anti-aliasing off |
 | Apps built with the iOS 27 SDK crash at launch without scenes, which SDL2 lacks | Build with Xcode 26.x on the `macos-26` runner. Later: port newtonia's SDL2 scene patch or move to SDL3 |
 | FreeImage is not in vcpkg; 20 files fail | `PNG_ARM_NEON_OPT=0`, `<fp.h>` to `<math.h>` in pngpriv.h, include `<unistd.h>`, declare `_byteswap_ulong`; leave out `b44ExpLogTable.cpp` (has its own `main`) |
 | libcheevos `HAVE_CDROM` does not compile | Drop it and the two cdrom files on iOS |
