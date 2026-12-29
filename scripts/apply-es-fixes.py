@@ -122,3 +122,12 @@ edit(M,
      '\t\t\t\t_("EACH SYSTEM FOLDER HAS AN _info.txt FILE LISTING THE FILE TYPES AND BIOS FILES IT NEEDS. "\n'
      '\t\t\t\t  "RESTART ACROBATO AFTER ADDING GAMES."), _("OK"), nullptr));\n'
      '\t\t}\n\t}\n')
+
+# --- Crash when opening a game list ----------------------------------------------------------
+# getCanonicalPath had room for 32 slashes and 4096 characters, unchecked. The theme's grid passes it a
+# whole expression with three full paths. When "/." is in it (an app inside a hidden folder, such as an
+# AppImage's /tmp/.mount_*), a long enough install path overran the stack. Size both from the text.
+F = 'es-core/src/utils/FileSystemUtil.cpp'
+edit(F, '\t\t\tint indexes[32];\n', '\t\t\tstd::vector<int> indexes(path.size() + 1);\n')
+edit(F, '\t\t\tchar fp[4096];\n', '\t\t\tstd::vector<char> fp(path.size() + 1);\n')
+edit(F, '\t\t\tfp[pos] = 0;\n\t\t\treturn fp;', '\t\t\tfp[pos] = 0;\n\t\t\treturn fp.data();')
