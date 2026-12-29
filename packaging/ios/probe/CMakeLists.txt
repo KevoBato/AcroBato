@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.21)
+project(AcroBatoProbe C CXX OBJCXX)
+set(ACROBATO_PROBE ON)
+include(../deps.cmake)
+add_executable(AcroBatoTest probe.mm ../AcroBatoIOS.mm)
+target_include_directories(AcroBatoTest PRIVATE .. ${SDL2_INCLUDE_DIR})
+target_link_libraries(AcroBatoTest PRIVATE ${SDL2_LIBRARY} ${OPENGLES3_LIBRARIES})
